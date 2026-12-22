@@ -8,7 +8,7 @@ import {
 } from './skill-economy-data';
 import { withCode } from './with-code';
 import './skill-economy.css';
-import { useWidgetFrame } from './widget-frame';
+import { useWidgetFrame, withResetFocus } from './widget-frame';
 
 const fmt = (n: number) =>
   n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${Math.round(n)}`;
@@ -90,7 +90,7 @@ export default function SkillEconomy() {
         <button
           type="button"
           className="ske-reset"
-          onClick={reset}
+          onClick={withResetFocus(reset)}
           aria-label="Reset every item back to the rules file"
         >
           Reset

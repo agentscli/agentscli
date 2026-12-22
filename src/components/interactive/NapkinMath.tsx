@@ -8,7 +8,7 @@ import {
   type NapkinState,
 } from './napkin-math-data';
 import './napkin-math.css';
-import { useWidgetFrame } from './widget-frame';
+import { useWidgetFrame, withResetFocus } from './widget-frame';
 
 /**
  * NapkinMath - stateful sim: sliders for the reader's own relay habit,
@@ -37,7 +37,7 @@ export default function NapkinMath() {
         <button
           type="button"
           className="nm-reset"
-          onClick={() => setState(napkinDefaults)}
+          onClick={withResetFocus(() => setState(napkinDefaults))}
         >
           Reset
         </button>

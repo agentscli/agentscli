@@ -1,4 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
+import { join, relative } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = new URL('../src/content/docs/foundations/', import.meta.url);
 
@@ -19,13 +21,14 @@ const CONCURRENCY = 8;
 // A bare node UA is a common 403 trigger on bot-protected doc CDNs.
 const USER_AGENT = 'agentscli-link-check (+https://www.agentscli.com)';
 
-// The overview page is prose about the other chapters and carries no refs.
-const NO_REFS_EXPECTED = new Set(['index.mdx']);
+// The overview pages are prose about the other pages and carry no refs.
+const NO_REFS_EXPECTED = new Set(['index.mdx', 'cheatsheets/index.mdx']);
 
-const entries = await readdir(ROOT, { withFileTypes: true });
+// Recursive, so nested pages (foundations/cheatsheets/*) are checked too.
+const entries = await readdir(ROOT, { recursive: true, withFileTypes: true });
 const files = entries
   .filter((entry) => entry.isFile() && entry.name.endsWith('.mdx'))
-  .map((entry) => new URL(entry.name, ROOT));
+  .map((entry) => pathToFileURL(join(entry.parentPath, entry.name)));
 
 const failures = [];
 const links = [];
@@ -33,7 +36,7 @@ const linksPerFile = new Map();
 
 for (const file of files) {
   const text = await readFile(file, 'utf8');
-  const label = file.pathname.split('/').at(-1);
+  const label = relative(fileURLToPath(ROOT), fileURLToPath(file));
   linksPerFile.set(label, 0);
 
   for (const match of text.matchAll(/<UpstreamRefs\b([\s\S]*?)\/>/g)) {

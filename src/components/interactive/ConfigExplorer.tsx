@@ -79,6 +79,14 @@ export default function ConfigExplorer({ initialTool }: { initialTool?: string }
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const detailRef = useRef<HTMLDivElement>(null);
+  // The tool index that selectedId/collapsed currently belong to. switchTool
+  // and the deep-link handler keep it in step; a change that arrives any other
+  // way (the page's synced ToolTabs, a stored preference) is caught below.
+  const shownToolRef = useRef(toolIdx);
+  // Until hydration, render hidden anchors for every other tool's node ids so
+  // a #cx-<tool>-<node> link scrolls here and the client:visible island loads.
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
 
   const tool = tools[toolIdx];
 
@@ -87,6 +95,7 @@ export default function ConfigExplorer({ initialTool }: { initialTool?: string }
   // effect below writes the outgoing tab's selection under the incoming index.
   const switchTool = (i: number) => {
     const saved = tabStateRef.current.get(i) ?? emptyTabState();
+    shownToolRef.current = i;
     setSyncedToolIdx(i);
     setSelectedId(saved.selectedId);
     setCollapsed(saved.collapsed);
@@ -96,9 +105,27 @@ export default function ConfigExplorer({ initialTool }: { initialTool?: string }
 
   // Keep the active tool's entry in the state map current so it's there to
   // restore from when the user switches away and back.
+  // Skipped while an external tool change is pending, so the outgoing tool's
+  // selection is never saved under the incoming index.
   useEffect(() => {
+    if (shownToolRef.current !== toolIdx) return;
     tabStateRef.current.set(toolIdx, { selectedId, collapsed });
   }, [toolIdx, selectedId, collapsed]);
+
+  // External tool change: restore that tool's saved state the same way
+  // switchTool does, and drop a cx- hash that points at the old tool.
+  useEffect(() => {
+    if (shownToolRef.current === toolIdx) return;
+    shownToolRef.current = toolIdx;
+    const saved = tabStateRef.current.get(toolIdx) ?? emptyTabState();
+    setSelectedId(saved.selectedId);
+    setCollapsed(saved.collapsed);
+    if (window.location.hash.startsWith('#cx-')) {
+      const url = new URL(window.location.href);
+      url.hash = '';
+      history.replaceState(null, '', url);
+    }
+  }, [toolIdx]);
 
   // Deep link: #cx-<toolslug>-<nodeid> selects the node. Re-applied on
   // hashchange so links into the explorer work after bfcache restores too.
@@ -111,6 +138,7 @@ export default function ConfigExplorer({ initialTool }: { initialTool?: string }
         const nodeId = hash.slice(tools[i].slug.length + 1);
         if (findNode(tools[i], nodeId)) {
           const saved = tabStateRef.current.get(i) ?? emptyTabState();
+          shownToolRef.current = i;
           setSyncedToolIdx(i);
           setSelectedId(nodeId);
           setCollapsed(saved.collapsed);
@@ -162,6 +190,21 @@ export default function ConfigExplorer({ initialTool }: { initialTool?: string }
 
   return (
     <div className={useWidgetFrame('cx-root')}>
+      {!hydrated && (
+        // Not display:none - browsers won't scroll to a hidden fragment target.
+        <div
+          aria-hidden="true"
+          style={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden' }}
+        >
+          {tools.map((t, i) =>
+            i === toolIdx
+              ? null
+              : t.scopes
+                  .flatMap((scope, si) => flattenScope(scope.nodes, si))
+                  .map((f) => <span key={`${t.slug}-${f.node.id}`} id={`cx-${t.slug}-${f.node.id}`} />)
+          )}
+        </div>
+      )}
       <div className="cx-tabs" {...tabs.tabListProps} aria-label="Tool">
         {tools.map((t, i) => (
           <button

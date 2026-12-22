@@ -4,11 +4,10 @@ import starlight from '@astrojs/starlight';
 import starlightSidebarTopics from 'starlight-sidebar-topics';
 import react from '@astrojs/react';
 
-// Cloudflare Web Analytics beacon token (public value - safe to commit).
-// Get it from the Cloudflare dashboard → Web Analytics → add agentscli.com → copy token.
-// Set CF_BEACON_TOKEN in the build env, or paste the token as the '' fallback below.
-// Leave empty to disable the beacon (keeps local dev clean).
-const CF_BEACON_TOKEN = process.env.CF_BEACON_TOKEN ?? '';
+// Cloudflare Web Analytics beacon token. Defined in one place so the
+// Starlight routes (head array below) and the custom routes (Head.astro)
+// emit the same beacon.
+import { CF_BEACON_TOKEN } from './src/lib/cf-beacon.mjs';
 
 // https://astro.build/config
 export default defineConfig({
@@ -31,6 +30,8 @@ export default defineConfig({
 			// fonts.css self-hosts the webfonts (Fontsource) and must come first so
 			// the @font-face declarations win over any later fallbacks.
 			customCss: ['./src/styles/fonts.css', './src/styles/theme.css'],
+			// Search titles: frontmatter `seoTitle`, or the tool name on course pages.
+			routeMiddleware: './src/lib/seo-title-middleware.ts',
 			components: {
 				ThemeSelect: './src/components/ThemeSelect.astro',
 				// Wraps Starlight's own Head and marks course routes with
@@ -987,4 +988,12 @@ export default defineConfig({
 			],
 		}),
 	],
+	vite: {
+		build: {
+			// Keep webfonts as separate files. Vite's default 4 KB inline limit
+			// turned the small Fontsource subsets (cyrillic-ext, vietnamese,
+			// symbols) into base64 inside render-blocking CSS.
+			assetsInlineLimit: (file) => (/\.woff2?$/.test(file) ? false : undefined),
+		},
+	},
 });

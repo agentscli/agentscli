@@ -10,7 +10,7 @@ import {
 } from './bindings-check-data';
 import { withCode } from './with-code';
 import './bindings-check.css';
-import { useWidgetFrame } from './widget-frame';
+import { useWidgetFrame, withResetFocus } from './widget-frame';
 
 type BcReveal = 'grep' | 'rebrand';
 type BcMark = 'flagged' | 'missed' | 'false-alarm' | null;
@@ -105,7 +105,7 @@ export default function BindingsCheck() {
         <button
           type="button"
           className="bc-reset"
-          onClick={reset}
+          onClick={withResetFocus(reset)}
           aria-label={BC_COPY.resetAria}
         >
           {BC_COPY.resetLabel}

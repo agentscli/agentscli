@@ -19,12 +19,16 @@ export default function GapDemo() {
   // First pass auto-plays bare → flips to ctx once; any click takes over.
   const [autoFlip, setAutoFlip] = useState(true);
   const [replayId, setReplayId] = useState(0);
+  // Set by the Skip button: stops the autoplay and shows the current run whole.
+  const [skipped, setSkipped] = useState(false);
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => setReduced(prefersReducedMotion()), []);
 
   const run = gapRuns[mode];
   const total = run.lines.length + 1;
 
   useEffect(() => {
-    if (prefersReducedMotion()) {
+    if (prefersReducedMotion() || skipped) {
       setShown(total);
       return;
     }
@@ -38,21 +42,31 @@ export default function GapDemo() {
       STEP_MS,
     );
     return () => clearInterval(timer);
-  }, [mode, replayId, total]);
+  }, [mode, replayId, total, skipped]);
 
   useEffect(() => {
-    if (!autoFlip || mode !== 'bare' || shown < total || prefersReducedMotion()) return;
+    if (!autoFlip || skipped || mode !== 'bare' || shown < total || prefersReducedMotion()) return;
     const timer = setTimeout(() => setMode('ctx'), FLIP_PAUSE_MS);
     return () => clearTimeout(timer);
   }, [autoFlip, mode, shown, total]);
 
   const pick = (next: GapMode) => {
     setAutoFlip(false);
+    setSkipped(false);
     if (next === mode) setReplayId((id) => id + 1);
     else setMode(next);
   };
 
   const done = shown >= total;
+  // The unprompted first pass (bare run, pause, ctx run). WCAG 2.2.2 needs a
+  // way to stop it, and it stays out of the live region so it doesn't talk
+  // over a screen-reader user who never asked for it.
+  const autoplaying = autoFlip && !skipped && !reduced && !(mode === 'ctx' && done);
+  const skip = () => {
+    if (!autoplaying) return;
+    setAutoFlip(false);
+    setSkipped(true);
+  };
 
   return (
     <div className={useWidgetFrame('hgd-root')}>
@@ -78,9 +92,17 @@ export default function GapDemo() {
             </span>
           ))}
         </div>
+        <button
+          type="button"
+          className="hgd-skip"
+          onClick={skip}
+          aria-disabled={!autoplaying}
+        >
+          Skip animation
+        </button>
       </div>
 
-      <div className="hgd-trace" aria-live="polite">
+      <div className="hgd-trace" aria-live={autoFlip ? 'off' : 'polite'}>
         {run.lines.slice(0, shown).map((line, i) => (
           <div key={`${i}-${line.call}`} className={`hgd-line hgd-line--${line.kind}`}>
             <div className="hgd-call">

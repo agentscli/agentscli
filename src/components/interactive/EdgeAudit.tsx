@@ -8,7 +8,7 @@ import {
 } from './edge-audit-data';
 import { withCode } from './with-code';
 import './edge-audit.css';
-import { useWidgetFrame } from './widget-frame';
+import { useWidgetFrame, withResetFocus } from './widget-frame';
 
 const LANE_W = 100 / EA_PARTICIPANTS.length;
 
@@ -75,7 +75,7 @@ export default function EdgeAudit() {
         <button
           type="button"
           className="ea-reset"
-          onClick={reset}
+          onClick={withResetFocus(reset)}
           aria-label="Reset the audit - clear all checked edges"
         >
           Reset

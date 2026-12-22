@@ -23,22 +23,31 @@ export default function LoopStepper() {
         <div className="lps-controls">
           <button
             className="lps-btn"
-            onClick={() => setStepIdx(0)}
-            disabled={stepIdx === 0}
+            onClick={() => {
+              if (stepIdx === 0) return;
+              setStepIdx(0);
+            }}
+            aria-disabled={stepIdx === 0}
           >
             Reset
           </button>
           <button
             className="lps-btn"
-            onClick={() => setStepIdx(stepIdx - 1)}
-            disabled={stepIdx === 0}
+            onClick={() => {
+              if (stepIdx === 0) return;
+              setStepIdx(stepIdx - 1);
+            }}
+            aria-disabled={stepIdx === 0}
           >
             ← Back
           </button>
           <button
             className="lps-btn lps-btn-primary"
-            onClick={() => setStepIdx(stepIdx + 1)}
-            disabled={stepIdx === loopSteps.length - 1}
+            onClick={() => {
+              if (stepIdx === loopSteps.length - 1) return;
+              setStepIdx(stepIdx + 1);
+            }}
+            aria-disabled={stepIdx === loopSteps.length - 1}
           >
             Next →
           </button>

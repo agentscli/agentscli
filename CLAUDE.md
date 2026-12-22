@@ -52,9 +52,10 @@ Custom Astro components in `src/components/`:
 - `SiteThemeToggle.astro` - Light/dark toggle for the custom routes (homepage,
   blog). Starlight routes use the `ThemeSelect` override. Both write the same
   `starlight-theme` localStorage key, so the choice carries across surfaces.
-- `FeatureCard.astro`, `GuideCard.astro` - Content cards
-- `Terminal.astro`, `TerminalBlock.astro` - Terminal/code display components
-- `AgentCallout.astro` - Special callout component
+- `FeatureCard.astro` - Homepage content cards
+- `TerminalBlock.astro`, `AgentCallout.astro` - Terminal display and callout
+  components documented in `docs/BLOG_AUTHORING_GUIDE.md`; no current page
+  imports them
 - `Head.astro` - Shared head for custom pages. Resolves the stored or OS theme
   before paint and defines the custom-route tokens (`--page-bg`, `--accent`,
   `--text-*`, `--border-*`, `--surface-bg*`) for light and dark. Custom pages
@@ -100,7 +101,7 @@ One warm palette with an oxblood accent, light and dark, on every surface:
 
 1. Create `.md` or `.mdx` files in `src/content/docs/`
 2. Routes are auto-generated based on file path
-3. For sidebar inclusion, add entry to `sidebar` array in `astro.config.mjs`
+3. For sidebar inclusion, add an entry under the matching topic's `items` in the `starlightSidebarTopics([...])` call in `astro.config.mjs`. Don't add a top-level `sidebar` key - the plugin throws if one is set.
 
 ### Adding Course Lessons
 

@@ -11,7 +11,7 @@ import {
 } from './model-economy-data';
 import { withCode } from './with-code';
 import './model-economy.css';
-import { useWidgetFrame } from './widget-frame';
+import { useWidgetFrame, withResetFocus } from './widget-frame';
 
 interface Dial {
   model: MdeModel;
@@ -186,7 +186,7 @@ export default function ModelEconomy() {
         <button
           type="button"
           className="mde-reset"
-          onClick={reset}
+          onClick={withResetFocus(reset)}
           aria-label="Reset the dials to the starting configuration"
         >
           Reset
