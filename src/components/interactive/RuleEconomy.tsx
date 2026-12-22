@@ -6,7 +6,7 @@ import {
 } from './rule-economy-data';
 import { withCode } from './with-code';
 import './rule-economy.css';
-import { useWidgetFrame } from './widget-frame';
+import { useWidgetFrame, withResetFocus } from './widget-frame';
 
 const fmt = (n: number) =>
   n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${Math.round(n)}`;
@@ -61,7 +61,7 @@ export default function RuleEconomy() {
         <button
           type="button"
           className="rle-reset"
-          onClick={reset}
+          onClick={withResetFocus(reset)}
           aria-label="Reset the rules file to its starting lines"
         >
           Reset

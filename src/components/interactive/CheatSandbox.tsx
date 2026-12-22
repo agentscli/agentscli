@@ -6,7 +6,7 @@ import React, {
   useState,
 } from 'react';
 import './cheat-sandbox.css';
-import { useWidgetFrame } from './widget-frame';
+import { useWidgetFrame, withResetFocus } from './widget-frame';
 import { claudeCodeCheatsheet } from '../../data/cheatsheets/claude-code';
 import {
   BASE_BLOCKS,
@@ -61,7 +61,11 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export default function CheatSandbox() {
   const rootClasses = useWidgetFrame('csb-root');
 
-  const [lines, setLines] = useState<SandLine[]>([]);
+  // Seeded through the initializer so the server-rendered markup already
+  // shows the seeded session (and no Reset button) before hydration.
+  const [lines, setLines] = useState<SandLine[]>(() =>
+    SEED_LINES.map((l, i) => ({ ...l, id: i + 1 })),
+  );
   const [convoK, setConvoK] = useState(SEED_CONVERSATION_K);
   const [summaryK, setSummaryK] = useState(0);
   const [model, setModel] = useState('fable');
@@ -78,10 +82,12 @@ export default function CheatSandbox() {
   const [announce, setAnnounce] = useState('');
   const [fallbackIdx, setFallbackIdx] = useState(0);
 
-  const nextId = useRef(1);
+  const nextId = useRef(SEED_LINES.length + 1);
   const runToken = useRef(0);
   const lastEmptyEsc = useRef(0);
-  const checkpoints = useRef<Checkpoint[]>([]);
+  const checkpoints = useRef<Checkpoint[]>([
+    { label: 'session start', lines: [], convoK: SEED_CONVERSATION_K, summaryK: 0 },
+  ]);
   const bodyRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -98,15 +104,6 @@ export default function CheatSandbox() {
     const id = nextId.current++;
     setLines((ls) => [...ls, { id, kind, text }]);
     return id;
-  }, []);
-
-  // Seed once (state, not initializer - keeps Reset semantics simple).
-  useEffect(() => {
-    const seeded = SEED_LINES.map((l) => ({ ...l, id: nextId.current++ }));
-    setLines(seeded);
-    checkpoints.current = [
-      { label: 'session start', lines: [], convoK: SEED_CONVERSATION_K, summaryK: 0 },
-    ];
   }, []);
 
   useEffect(() => {
@@ -185,7 +182,15 @@ export default function CheatSandbox() {
     setBusy(false);
   };
 
+  // Invalidate an in-flight agent reply so it can't write its cost and note
+  // over a command that replaces the window (/clear, /compact, /rewind, /resume).
+  const cancelRun = () => {
+    runToken.current++;
+    setBusy(false);
+  };
+
   const restore = (cp: Checkpoint, via: 'rewind' | 'resume') => {
+    cancelRun();
     setLines([...cp.lines, { id: nextId.current++, kind: 'sys', text: `⏪ ${via === 'rewind' ? 'rewound' : 'resumed'} to: ${cp.label}` }]);
     setConvoK(cp.convoK);
     setSummaryK(cp.summaryK);
@@ -232,6 +237,7 @@ export default function CheatSandbox() {
           pushLine('warn', 'nothing to compact - the conversation block is already small');
           break;
         }
+        cancelRun();
         const kept = arg || 'the task, the fix, and test output';
         const before = convoK;
         const newSummary = Math.max(4, Math.round(before * 0.12));
@@ -245,6 +251,7 @@ export default function CheatSandbox() {
         break;
       }
       case '/clear': {
+        cancelRun();
         const name = arg || undefined;
         setLines([
           { id: nextId.current++, kind: 'sys', text: `cleared · previous session kept and resumable${name ? ` (was: ${name})` : ''}` },
@@ -544,7 +551,7 @@ export default function CheatSandbox() {
           A simulation, not the real binary - but every command below behaves the way Claude Code v{SANDBOX_VERSION} does. Type <code>/</code> for the command menu, chat to fill the window, <code>Shift+Tab</code> to cycle modes, <code>Esc Esc</code> to rewind.
         </p>
         {dirty && (
-          <button type="button" className="csb-reset" onClick={reset}>
+          <button type="button" className="csb-reset" onClick={withResetFocus(reset)}>
             Reset
           </button>
         )}
@@ -577,9 +584,9 @@ export default function CheatSandbox() {
             {(slashOpen && paletteItems.length > 0) && (
               <div
                 className="csb-palette"
+                id="csb-palette-commands"
                 role="listbox"
                 aria-label="Commands"
-                aria-activedescendant={paletteItems[paletteIndex] ? `csb-pal-${paletteIndex}` : undefined}
               >
                 <ul>
                   {paletteItems.map((it, i) => (
@@ -669,6 +676,13 @@ export default function CheatSandbox() {
               onKeyDown={onKeyDown}
               placeholder={busy ? 'esc to interrupt…' : 'type / for commands, or chat with the agent'}
               aria-label="Terminal input"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={slashOpen && paletteItems.length > 0}
+              aria-controls="csb-palette-commands"
+              aria-activedescendant={
+                slashOpen && paletteItems[paletteIndex] ? `csb-pal-${paletteIndex}` : undefined
+              }
               autoComplete="off"
               spellCheck={false}
             />

@@ -25,7 +25,7 @@ export function getAllTags(posts: any[]): string[] {
   return [...new Set(posts.flatMap(p => (p.data as any).tags || []))];
 }
 
-// Build the /blog URL for a given 1-indexed page (page 1 => /blog).
+// Build the /blog URL for a given 1-indexed page (page 1 => /blog/).
 export function pageUrl(page: number): string {
-  return page <= 1 ? '/blog' : `/blog/${page}`;
+  return page <= 1 ? '/blog/' : `/blog/${page}/`;
 }

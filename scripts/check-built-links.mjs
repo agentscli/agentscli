@@ -81,6 +81,13 @@ for (const [sourceRoute, page] of pages) {
     const targetPage = pages.get(target.pathname) ?? pages.get(`${target.pathname}/`);
     const targetFile = publicPaths.has(target.pathname);
 
+    // Workers force a trailing slash, so a slashless page link costs a
+    // redirect on every click and disagrees with the canonical URL.
+    if (!pages.has(target.pathname) && pages.has(`${target.pathname}/`) && !targetFile) {
+      failures.add(`${sourceRoute} -> ${rawTarget} (missing trailing slash)`);
+      continue;
+    }
+
     if (!targetPage && !targetFile) {
       failures.add(`${sourceRoute} -> ${rawTarget} (missing target)`);
       continue;

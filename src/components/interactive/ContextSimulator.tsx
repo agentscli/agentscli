@@ -77,22 +77,31 @@ export default function ContextSimulator() {
         <div className="cxs-controls">
           <button
             className="cxs-btn"
-            onClick={() => goTo(0)}
-            disabled={stepIdx === 0}
+            onClick={() => {
+              if (stepIdx === 0) return;
+              goTo(0);
+            }}
+            aria-disabled={stepIdx === 0}
           >
             Reset
           </button>
           <button
             className="cxs-btn"
-            onClick={() => goTo(stepIdx - 1)}
-            disabled={stepIdx === 0}
+            onClick={() => {
+              if (stepIdx === 0) return;
+              goTo(stepIdx - 1);
+            }}
+            aria-disabled={stepIdx === 0}
           >
             ← Back
           </button>
           <button
             className="cxs-btn cxs-btn-primary"
-            onClick={() => goTo(stepIdx + 1)}
-            disabled={stepIdx === simSteps.length - 1}
+            onClick={() => {
+              if (stepIdx === simSteps.length - 1) return;
+              goTo(stepIdx + 1);
+            }}
+            aria-disabled={stepIdx === simSteps.length - 1}
           >
             Next →
           </button>

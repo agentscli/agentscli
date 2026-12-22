@@ -74,15 +74,21 @@ export default function PlanModeStepper() {
       <div className="pms-controls">
         <button
           className="pms-btn"
-          onClick={() => setStageIdx(stageIdx - 1)}
-          disabled={stageIdx === 0}
+          onClick={() => {
+            if (stageIdx === 0) return;
+            setStageIdx(stageIdx - 1);
+          }}
+          aria-disabled={stageIdx === 0}
         >
           ← Back
         </button>
         <button
           className="pms-btn pms-btn-primary"
-          onClick={() => setStageIdx(stageIdx + 1)}
-          disabled={stageIdx === pmsStages.length - 1}
+          onClick={() => {
+            if (stageIdx === pmsStages.length - 1) return;
+            setStageIdx(stageIdx + 1);
+          }}
+          aria-disabled={stageIdx === pmsStages.length - 1}
         >
           Next →
         </button>

@@ -12,7 +12,7 @@ import {
 } from './fresh-eyes-data';
 import { withCode } from './with-code';
 import './fresh-eyes.css';
-import { useWidgetFrame } from './widget-frame';
+import { useWidgetFrame, withResetFocus } from './widget-frame';
 
 /** Interpolate {opens} and the {s} plural suffix into a data template. */
 const interp = (template: string, opens: number) =>
@@ -143,7 +143,7 @@ export default function FreshEyes() {
         <button
           type="button"
           className="fe-reset"
-          onClick={reset}
+          onClick={withResetFocus(reset)}
           aria-label="Reset both structures to unopened"
         >
           Reset

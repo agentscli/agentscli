@@ -9,7 +9,7 @@ import {
 } from './guarantee-ladder-data';
 import { withCode } from './with-code';
 import './guarantee-ladder.css';
-import { useWidgetFrame } from './widget-frame';
+import { useWidgetFrame, withResetFocus } from './widget-frame';
 
 interface Status {
   label: string;
@@ -97,7 +97,7 @@ export default function GuaranteeLadder() {
         <button
           type="button"
           className="gld-reset"
-          onClick={reset}
+          onClick={withResetFocus(reset)}
           aria-label="Reset every constraint to the rules file and the clock to watch"
         >
           Reset

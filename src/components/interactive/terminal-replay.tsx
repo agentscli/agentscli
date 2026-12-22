@@ -179,6 +179,10 @@ export default function TerminalReplay({ script }: { script: TrScript }) {
   // (restart / skip) - never on first autoplay, so we don't steal focus from
   // a reader mid-page.
   const focusDecisionRef = useRef(false);
+  // Same idea for the verdict after a user pick: the choice buttons unmount,
+  // so focus parks on the terminal during playback and lands on the verdict.
+  const focusVerdictRef = useRef(false);
+  const verdictRef = useRef<HTMLDivElement>(null);
   const uid = useId();
   const decisionPromptId = `${uid}-decision`;
 
@@ -291,6 +295,10 @@ export default function TerminalReplay({ script }: { script: TrScript }) {
     if (phase === 'decision' && focusDecisionRef.current) {
       focusDecisionRef.current = false;
       decisionRef.current?.focus();
+    }
+    if (phase === 'done' && focusVerdictRef.current) {
+      focusVerdictRef.current = false;
+      verdictRef.current?.focus();
     }
   }, [phase]);
 
@@ -461,10 +469,19 @@ export default function TerminalReplay({ script }: { script: TrScript }) {
     setChosen(choice);
     setChars(0);
     clearInspect();
+    focusVerdictRef.current = true;
+    termRef.current?.focus({ preventScroll: true });
     if (prefersReducedMotion()) {
       setQi(events.length);
-      setPhase('done');
       setRunning(false);
+      if (phase === 'done') {
+        // The phase effect won't re-run when phase is already 'done', so
+        // move focus to the verdict after this render lands.
+        focusVerdictRef.current = false;
+        requestAnimationFrame(() => verdictRef.current?.focus());
+      } else {
+        setPhase('done');
+      }
     } else {
       setQi(introEvents.length);
       setPhase('branch');
@@ -478,6 +495,8 @@ export default function TerminalReplay({ script }: { script: TrScript }) {
     setChars(0);
     clearInspect();
     focusDecisionRef.current = true;
+    focusVerdictRef.current = false;
+    termRef.current?.focus({ preventScroll: true });
     if (prefersReducedMotion()) {
       setQi(introEvents.length);
       setPhase(script.choices.length ? 'decision' : 'done');
@@ -694,7 +713,12 @@ export default function TerminalReplay({ script }: { script: TrScript }) {
       )}
 
       {phase === 'done' && chosen && (
-        <div className={`tr-verdict tr-verdict--${chosen.verdictTone}`} aria-live="polite">
+        <div
+          ref={verdictRef}
+          tabIndex={-1}
+          className={`tr-verdict tr-verdict--${chosen.verdictTone}`}
+          aria-live="polite"
+        >
           <p className="tr-verdict-text">{withCode(chosen.verdict)}</p>
           <div className="tr-replays">
             {script.choices
