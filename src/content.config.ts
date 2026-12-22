@@ -13,7 +13,11 @@ export const collections = {
     // Excluding them here prevents Starlight's catch-all route from claiming
     // the same URLs and emitting route-conflict warnings during the build.
     loader: glob({ pattern: ['**/[^_]*.{md,mdx}', '!blog/**'], base: './src/content/docs' }),
-    schema: docsSchema(),
+    schema: docsSchema({
+      // Search title for <title> and og:title, applied by
+      // src/lib/seo-title-middleware.ts. The h1 and sidebar keep `title`.
+      extend: z.object({ seoTitle: z.string().max(70).optional() }),
+    }),
   }),
   blog: defineCollection({
     loader: glob({ pattern: '**/[^_]*.{md,mdx}', base: './src/content/docs/blog' }),
