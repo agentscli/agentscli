@@ -6,20 +6,12 @@
 //   already names the tool. Several courses share lesson titles such as
 //   "Getting started", and the bare title does not say which tool it covers.
 import { defineRouteMiddleware } from '@astrojs/starlight/route-data';
-
-const COURSE_TOOLS: Record<string, string> = {
-  'claude-code': 'Claude Code',
-  codex: 'Codex',
-  copilot: 'Copilot',
-  cursor: 'Cursor',
-  opencode: 'OpenCode',
-  pi: 'Pi',
-};
+import { tools } from '../data/tools';
 
 function searchTitle(id: string, title: string, seoTitle?: string): string {
   if (seoTitle) return seoTitle;
   const [section, course] = id.split('/');
-  const tool = section === 'course' && course ? COURSE_TOOLS[course] : undefined;
+  const tool = section === 'course' ? tools.find((t) => t.slug === course)?.label : undefined;
   if (!tool || new RegExp(`\\b${tool}\\b`).test(title)) return title;
   return `${tool}: ${title}`;
 }

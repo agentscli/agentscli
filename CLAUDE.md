@@ -60,7 +60,7 @@ Custom Astro components in `src/components/`:
   before paint and defines the custom-route tokens (`--page-bg`, `--accent`,
   `--text-*`, `--border-*`, `--surface-bg*`) for light and dark. Custom pages
   style themselves with these tokens; do not add fixed hex colors to them.
-- `StarlightHead.astro`, `StarlightPageTitle.astro`, `Sidebar.astro`,
+- `StarlightPageTitle.astro`, `Sidebar.astro`,
   `ThemeSelect.astro` - Starlight component overrides (see `astro.config.mjs`)
 
 ### Starlight Configuration
