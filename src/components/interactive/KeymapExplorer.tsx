@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { widgetFrame } from './widget-frame';
 import { withCode } from './with-code';
-import type { KmBinding, KmTool } from './keymap-explorer-data';
+// client:visible already delays this island. Named imports keep the static
+// comparison table (KM_TASKS) out of the client bundle.
+import { KM_COLLISIONS, KM_INTENTS, KM_TOOLS, type KmBinding, type KmTool } from './keymap-explorer-data';
 import './keymap-explorer.css';
 import { useAccessibleTabs } from './use-accessible-tabs';
-
-type KeymapData = typeof import('./keymap-explorer-data');
 
 /* ------------------------------------------------------------------ keys */
 
@@ -136,39 +136,6 @@ const MODES: [Mode, string][] = [
 /* ----------------------------------------------------------- component */
 
 export default function KeymapExplorer() {
-  const rootClass = widgetFrame('kme-root');
-  const [data, setData] = useState<KeymapData | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    import('./keymap-explorer-data').then((loaded) => {
-      if (active) setData(loaded);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  if (!data) {
-    return (
-      <div className={rootClass} role="status" aria-live="polite">
-        Loading the interactive keymap...
-      </div>
-    );
-  }
-
-  return <KeymapExplorerLoaded data={data} rootClass={rootClass} />;
-}
-
-function KeymapExplorerLoaded({
-  data,
-  rootClass,
-}: {
-  data: KeymapData;
-  rootClass: string;
-}) {
-  const { KM_TOOLS, KM_COLLISIONS, KM_INTENTS } = data;
-
   const [toolIdx, setToolIdx] = useState(0);
   const [mode, setMode] = useState<Mode>('keyboard');
   const [mac, setMac] = useState(false);
@@ -193,7 +160,7 @@ function KeymapExplorerLoaded({
 
   const tool = KM_TOOLS[toolIdx];
 
-  const keyboards = useMemo(() => KM_TOOLS.map((t) => indexKeyboard(t, mac)), [KM_TOOLS, mac]);
+  const keyboards = useMemo(() => KM_TOOLS.map((t) => indexKeyboard(t, mac)), [mac]);
   const modifier = modifierId(mods);
   const { everBound, byModifiers } = keyboards[toolIdx];
   const byKey = byModifiers[modifier];
@@ -237,7 +204,7 @@ function KeymapExplorerLoaded({
     }
     scored.sort((a, z) => z.score - a.score);
     return scored.slice(0, 14).map((x) => x.b);
-  }, [q, compactQuery, tool, mac, KM_INTENTS]);
+  }, [q, compactQuery, tool, mac]);
 
   /** collisions worth surfacing for this query - the "wrong answer" index */
   const queryCollisions = useMemo(() => {
@@ -251,7 +218,7 @@ function KeymapExplorerLoaded({
           (i) => i.aliases.includes(q) && i.reflex.toLowerCase().includes(c.key)
         )
     ).slice(0, 3);
-  }, [q, compactQuery, KM_COLLISIONS, KM_INTENTS]);
+  }, [q, compactQuery]);
 
   /* --------------------------------------------------------- selection */
 
@@ -341,7 +308,7 @@ function KeymapExplorerLoaded({
   /* ------------------------------------------------------------ render */
 
   return (
-    <div className={rootClass}>
+    <div className={widgetFrame('kme-root')}>
       {/* ---- tool row ---- */}
       <div className="kme-bar">
         <div className="kme-tools" {...toolTabs.tabListProps} aria-label="Tool">
