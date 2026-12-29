@@ -1,17 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import type { ExplorerNode, ToolData } from './config-explorer-types';
+import React, { useEffect, useReducer, useRef, useState } from 'react';
+import type { ExplorerNode } from './config-explorer-types';
 import { configExplorerTools } from './config-explorer-data';
 import { withCode } from './with-code';
 import './config-explorer.css';
 import { widgetFrame } from './widget-frame';
 import { useAccessibleTabs } from './use-accessible-tabs';
 import { useSyncedToolIndex } from './use-synced-tool';
-
-const BADGE_LABEL: Record<string, string> = {
-  committed: 'committed',
-  gitignored: 'gitignored',
-  'auto-generated': 'auto-generated',
-};
 
 const BADGE_HINT: Record<string, string> = {
   committed: 'Tracked in git - shared with your whole team.',
@@ -33,93 +27,72 @@ function breakAtSlashes(label: string): React.ReactNode {
 
 interface FlatNode {
   node: ExplorerNode;
-  depth: number;
-  scopeIdx: number;
   parentIds: string[];
 }
 
-function flattenScope(
-  nodes: ExplorerNode[],
-  scopeIdx: number,
-  depth = 0,
-  parentIds: string[] = []
-): FlatNode[] {
+function flattenScope(nodes: ExplorerNode[], parentIds: string[] = []): FlatNode[] {
   return nodes.flatMap((node) => [
-    { node, depth, scopeIdx, parentIds },
-    ...(node.children
-      ? flattenScope(node.children, scopeIdx, depth + 1, [...parentIds, node.id])
-      : []),
+    { node, parentIds },
+    ...(node.children ? flattenScope(node.children, [...parentIds, node.id]) : []),
   ]);
 }
 
-function findNode(tool: ToolData, id: string): FlatNode | undefined {
-  return tool.scopes
-    .flatMap((scope, i) => flattenScope(scope.nodes, i))
-    .find((f) => f.node.id === id);
-}
+// Each tree is static. Reuse its rows for rendering, deep links and selection.
+const tools = configExplorerTools.map(({ slug, label, scopes }) => {
+  const rows = scopes.map((s) => ({ label: s.label, rows: flattenScope(s.nodes) }));
+  const nodes = new Map(rows.flatMap((s) => s.rows.map(({ node }) => [node.id, node] as const)));
+  return { slug, label, scopes: rows, nodes };
+});
 
 interface TabState {
   selectedId: string | null;
   collapsed: Set<string>;
 }
 
-function emptyTabState(): TabState {
-  return { selectedId: null, collapsed: new Set() };
+function updateTab(states: TabState[], { index, ...patch }: Partial<TabState> & { index: number }) {
+  return states.map((state, i) => i === index ? { ...state, ...patch } : state);
+}
+
+// A fragment for a different tool must scroll the client:visible island into
+// view. Remove the temporary targets after hydration without rerendering the tree.
+function DeepLinkTargets({ toolIdx }: { toolIdx: number }) {
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
+  if (hydrated) return null;
+  return (
+    <div
+      aria-hidden="true"
+      style={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden' }}
+    >
+      {tools.map((t, i) => i === toolIdx ? null : Array.from(t.nodes.keys(), (id) => (
+        <span key={`${t.slug}-${id}`} id={`cx-${t.slug}-${id}`} />
+      )))}
+    </div>
+  );
 }
 
 export default function ConfigExplorer({ initialTool }: { initialTool?: string }) {
-  const tools = configExplorerTools;
-  // Course pages open on their own tool's tab; a deep-link hash still wins
-  // because the hash effect below runs after mount and overrides this.
   const [toolIdx, setSyncedToolIdx] = useSyncedToolIndex(tools, initialTool);
-  // Per-tool memory: each tool keeps its own selection + collapse state for
-  // the session, so switching tabs and back restores where you left off
-  // instead of dumping you back to the empty state.
-  const tabStateRef = useRef<Map<number, TabState>>(new Map());
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const detailRef = useRef<HTMLDivElement>(null);
-  // The tool index that selectedId/collapsed currently belong to. switchTool
-  // and the deep-link handler keep it in step; a change that arrives any other
-  // way (the page's synced ToolTabs, a stored preference) is caught below.
-  const shownToolRef = useRef(toolIdx);
-  // Until hydration, render hidden anchors for every other tool's node ids so
-  // a #cx-<tool>-<node> link scrolls here and the client:visible island loads.
-  const [hydrated, setHydrated] = useState(false);
-  useEffect(() => setHydrated(true), []);
-
+  // One source of truth for each tool, including switches from Starlight.
+  const [states, update] = useReducer(updateTab, tools, (items) =>
+    items.map(() => ({ selectedId: null, collapsed: new Set<string>() }))
+  );
+  const { selectedId, collapsed } = states[toolIdx];
   const tool = tools[toolIdx];
+  const selected = selectedId ? tool.nodes.get(selectedId) : undefined;
 
-  // Defined above the tab hook so arrow-key switching and clicking take the
-  // exact same path: both must restore the target tab's saved state, or the
-  // effect below writes the outgoing tab's selection under the incoming index.
+  // Clear a stale hash on external switches only. Local choices and incoming
+  // deep links already control the URL.
+  const shownToolRef = useRef(toolIdx);
   const switchTool = (i: number) => {
-    const saved = tabStateRef.current.get(i) ?? emptyTabState();
     shownToolRef.current = i;
     setSyncedToolIdx(i);
-    setSelectedId(saved.selectedId);
-    setCollapsed(saved.collapsed);
   };
-
   const tabs = useAccessibleTabs(tools.length, toolIdx, switchTool);
 
-  // Keep the active tool's entry in the state map current so it's there to
-  // restore from when the user switches away and back.
-  // Skipped while an external tool change is pending, so the outgoing tool's
-  // selection is never saved under the incoming index.
-  useEffect(() => {
-    if (shownToolRef.current !== toolIdx) return;
-    tabStateRef.current.set(toolIdx, { selectedId, collapsed });
-  }, [toolIdx, selectedId, collapsed]);
-
-  // External tool change: restore that tool's saved state the same way
-  // switchTool does, and drop a cx- hash that points at the old tool.
   useEffect(() => {
     if (shownToolRef.current === toolIdx) return;
     shownToolRef.current = toolIdx;
-    const saved = tabStateRef.current.get(toolIdx) ?? emptyTabState();
-    setSelectedId(saved.selectedId);
-    setCollapsed(saved.collapsed);
     if (window.location.hash.startsWith('#cx-')) {
       const url = new URL(window.location.href);
       url.hash = '';
@@ -136,12 +109,10 @@ export default function ConfigExplorer({ initialTool }: { initialTool?: string }
       for (let i = 0; i < tools.length; i++) {
         if (!hash.startsWith(tools[i].slug + '-')) continue;
         const nodeId = hash.slice(tools[i].slug.length + 1);
-        if (findNode(tools[i], nodeId)) {
-          const saved = tabStateRef.current.get(i) ?? emptyTabState();
+        if (tools[i].nodes.has(nodeId)) {
           shownToolRef.current = i;
           setSyncedToolIdx(i);
-          setSelectedId(nodeId);
-          setCollapsed(saved.collapsed);
+          update({ index: i, selectedId: nodeId });
           requestAnimationFrame(() => {
             document
               .getElementById(`cx-${tools[i].slug}-${nodeId}`)
@@ -158,53 +129,26 @@ export default function ConfigExplorer({ initialTool }: { initialTool?: string }
       window.removeEventListener('hashchange', apply);
       window.removeEventListener('pageshow', apply);
     };
-  }, [setSyncedToolIdx, tools]);
-
-  useEffect(() => {
-    if (detailRef.current) detailRef.current.scrollTop = 0;
-  }, [selectedId, toolIdx]);
-
-  const flatByScope = useMemo(
-    () => tool.scopes.map((scope, i) => flattenScope(scope.nodes, i)),
-    [tool]
-  );
-
-  const selected = selectedId ? findNode(tool, selectedId) : undefined;
+  }, [setSyncedToolIdx]);
 
   const selectNode = (node: ExplorerNode) => {
     const next = selectedId === node.id ? null : node.id;
-    setSelectedId(next);
+    update({ index: toolIdx, selectedId: next });
     const url = new URL(window.location.href);
     url.hash = next ? `cx-${tool.slug}-${next}` : '';
     history.replaceState(null, '', url);
   };
 
   const toggleFolder = (id: string) => {
-    setCollapsed((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    const next = new Set(collapsed);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    update({ index: toolIdx, collapsed: next });
   };
 
   return (
     <div className={widgetFrame('cx-root')}>
-      {!hydrated && (
-        // Not display:none - browsers won't scroll to a hidden fragment target.
-        <div
-          aria-hidden="true"
-          style={{ position: 'absolute', width: 0, height: 0, overflow: 'hidden' }}
-        >
-          {tools.map((t, i) =>
-            i === toolIdx
-              ? null
-              : t.scopes
-                  .flatMap((scope, si) => flattenScope(scope.nodes, si))
-                  .map((f) => <span key={`${t.slug}-${f.node.id}`} id={`cx-${t.slug}-${f.node.id}`} />)
-          )}
-        </div>
-      )}
+      <DeepLinkTargets toolIdx={toolIdx} />
       <div className="cx-tabs" {...tabs.tabListProps} aria-label="Tool">
         {tools.map((t, i) => (
           <button
@@ -229,13 +173,13 @@ export default function ConfigExplorer({ initialTool }: { initialTool?: string }
 
       <div className="cx-body" {...tabs.panelProps}>
         <div className="cx-tree" role="group" aria-label={`${tool.label} config files`}>
-          {tool.scopes.map((scope, scopeIdx) => (
+          {tool.scopes.map((scope) => (
             <div key={scope.label} className="cx-scope">
               <div className="cx-scope-label">{scope.label}</div>
-              {flatByScope[scopeIdx]
+              {scope.rows
                 .filter((f) => !f.parentIds.some((p) => collapsed.has(p)))
                 .map((f) => {
-                  const { node, depth } = f;
+                  const { node, parentIds } = f;
                   const isFolder = node.type === 'folder';
                   const isCollapsed = collapsed.has(node.id);
                   const isSelected = selectedId === node.id;
@@ -244,7 +188,7 @@ export default function ConfigExplorer({ initialTool }: { initialTool?: string }
                       key={node.id}
                       id={`cx-${tool.slug}-${node.id}`}
                       className={isSelected ? 'cx-row cx-row-selected' : 'cx-row'}
-                      style={{ paddingLeft: 10 + depth * 18 }}
+                      style={{ paddingLeft: 10 + parentIds.length * 18 }}
                     >
                       {isFolder ? (
                         <button
@@ -270,9 +214,9 @@ export default function ConfigExplorer({ initialTool }: { initialTool?: string }
                           <span
                             className={`cx-badge cx-badge-${node.badge}`}
                             title={BADGE_HINT[node.badge]}
-                            aria-label={`${BADGE_LABEL[node.badge]}: ${BADGE_HINT[node.badge]}`}
+                            aria-label={`${node.badge}: ${BADGE_HINT[node.badge]}`}
                           >
-                            {BADGE_LABEL[node.badge]}
+                            {node.badge}
                           </span>
                         )}
                       </button>
@@ -283,9 +227,9 @@ export default function ConfigExplorer({ initialTool }: { initialTool?: string }
           ))}
         </div>
 
-        <div className="cx-detail" ref={detailRef}>
+        <div className="cx-detail" key={`${tool.slug}:${selectedId}`}>
           {selected ? (
-            <DetailPanel node={selected.node} />
+            <DetailPanel node={selected} />
           ) : (
             <div className="cx-detail-empty">
               <div className="cx-detail-empty-title">Select a file or folder</div>
@@ -310,9 +254,9 @@ function DetailPanel({ node }: { node: ExplorerNode }) {
           <span
             className={`cx-badge cx-badge-${node.badge}`}
             title={BADGE_HINT[node.badge]}
-            aria-label={`${BADGE_LABEL[node.badge]}: ${BADGE_HINT[node.badge]}`}
+            aria-label={`${node.badge}: ${BADGE_HINT[node.badge]}`}
           >
-            {BADGE_LABEL[node.badge]}
+            {node.badge}
           </span>
         )}
       </div>
