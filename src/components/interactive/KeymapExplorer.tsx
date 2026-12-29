@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { useWidgetFrame } from './widget-frame';
+import { widgetFrame } from './widget-frame';
 import { withCode } from './with-code';
-import type { KmBinding, KmTool } from './keymap-explorer-data';
+// client:visible already delays this island. Named imports keep the static
+// comparison table (KM_TASKS) out of the client bundle.
+import { KM_COLLISIONS, KM_INTENTS, KM_TOOLS, type KmBinding, type KmTool } from './keymap-explorer-data';
 import './keymap-explorer.css';
 import { useAccessibleTabs } from './use-accessible-tabs';
-
-type KeymapData = typeof import('./keymap-explorer-data');
 
 /* ------------------------------------------------------------------ keys */
 
@@ -68,6 +68,26 @@ const KEY_ALIASES: Record<string, string> = {
 };
 const canonKey = (k: string) => KEY_ALIASES[k] ?? k;
 
+const modifierId = ({ ctrl, alt, shift }: Omit<Chord, 'key'>) =>
+  (ctrl ? 1 : 0) + (alt ? 2 : 0) + (shift ? 4 : 0);
+
+/** Parse each binding once per platform, including alternate chords. */
+function indexKeyboard(tool: KmTool, mac: boolean) {
+  const everBound = new Set<string>();
+  const byModifiers = Array.from({ length: 8 }, () => new Map<string, KmBinding[]>());
+  for (const binding of tool.bindings) {
+    for (const chord of chordsOf(binding, mac)) {
+      const key = canonKey(chord.key);
+      everBound.add(key);
+      const keys = byModifiers[modifierId(chord)];
+      const hits = keys.get(key);
+      if (!hits) keys.set(key, [binding]);
+      else if (!hits.includes(binding)) hits.push(binding);
+    }
+  }
+  return { tool, everBound, byModifiers };
+}
+
 /* --------------------------------------------------------------- layout */
 
 const ROWS: string[][] = [
@@ -116,39 +136,6 @@ const MODES: [Mode, string][] = [
 /* ----------------------------------------------------------- component */
 
 export default function KeymapExplorer() {
-  const rootClass = useWidgetFrame('kme-root');
-  const [data, setData] = useState<KeymapData | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    import('./keymap-explorer-data').then((loaded) => {
-      if (active) setData(loaded);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  if (!data) {
-    return (
-      <div className={rootClass} role="status" aria-live="polite">
-        Loading the interactive keymap...
-      </div>
-    );
-  }
-
-  return <KeymapExplorerLoaded data={data} rootClass={rootClass} />;
-}
-
-function KeymapExplorerLoaded({
-  data,
-  rootClass,
-}: {
-  data: KeymapData;
-  rootClass: string;
-}) {
-  const { KM_TOOLS, KM_COLLISIONS, KM_INTENTS } = data;
-
   const [toolIdx, setToolIdx] = useState(0);
   const [mode, setMode] = useState<Mode>('keyboard');
   const [mac, setMac] = useState(false);
@@ -162,7 +149,6 @@ function KeymapExplorerLoaded({
   });
   const modeTabs = useAccessibleTabs(MODES.length, MODES.findIndex(([id]) => id === mode), (i) => setMode(MODES[i][0]));
 
-  const gridRef = useRef<HTMLDivElement>(null);
   const keyRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   // Default the platform toggle from the reader's own machine.
@@ -174,28 +160,14 @@ function KeymapExplorerLoaded({
 
   const tool = KM_TOOLS[toolIdx];
 
-  /** key -> bindings that fire on the current modifier combination */
-  const byKey = useMemo(() => {
-    const m = new Map<string, KmBinding[]>();
-    for (const b of tool.bindings) {
-      for (const c of chordsOf(b, mac)) {
-        if (c.ctrl !== mods.ctrl || c.alt !== mods.alt || c.shift !== mods.shift) continue;
-        const k = canonKey(c.key);
-        if (!m.has(k)) m.set(k, []);
-        if (!m.get(k)!.includes(b)) m.get(k)!.push(b);
-      }
-    }
-    return m;
-  }, [tool, mods, mac]);
-
-  /** every key that is bound under ANY modifier combo - drives the dim state */
-  const everBound = useMemo(() => {
-    const s = new Set<string>();
-    for (const b of tool.bindings) {
-      for (const c of chordsOf(b, mac)) s.add(canonKey(c.key));
-    }
-    return s;
-  }, [tool, mac]);
+  // Delay the other seven indexes until the reader compares a chord.
+  const keyboards = useMemo(() => KM_TOOLS.map((t) => {
+    let index: ReturnType<typeof indexKeyboard>;
+    return () => index ??= indexKeyboard(t, mac);
+  }), [mac]);
+  const modifier = modifierId(mods);
+  const { everBound, byModifiers } = keyboards[toolIdx]();
+  const byKey = byModifiers[modifier];
 
   const modString =
     (mods.ctrl ? (mac ? '⌘' : 'Ctrl+') : '') +
@@ -204,9 +176,11 @@ function KeymapExplorerLoaded({
 
   /* --------------------------------------------------------- searching */
 
+  const q = mode === 'search' ? query.trim().toLowerCase() : '';
+  const compactQuery = q.replace(/\s/g, '');
   const results = useMemo(() => {
-    const q = query.trim().toLowerCase();
     if (!q) return [];
+    const words = q.split(/\s+/).filter((w) => w.length > 2);
     const scored: { b: KmBinding; score: number }[] = [];
 
     // Intents whose aliases match give a strong boost to their bindings.
@@ -223,63 +197,43 @@ function KeymapExplorerLoaded({
       const desc = b.desc.toLowerCase();
       const keys = (mac ? b.macKeys : b.keys).toLowerCase();
       if (b.intents.some((i) => hitIntents.has(i))) s += 60;
-      if (keys.replace(/\s/g, '') === q.replace(/\s/g, '')) s += 50;
+      if (keys.replace(/\s/g, '') === compactQuery) s += 50;
       else if (keys.includes(q)) s += 25;
       if (desc.includes(q)) s += 20;
       if ((b.action ?? []).some((a) => a.toLowerCase().includes(q))) s += 15;
-      for (const w of q.split(/\s+/).filter((w) => w.length > 2)) {
+      for (const w of words) {
         if (desc.includes(w)) s += 6;
       }
       if (s > 0) scored.push({ b, score: s });
     }
     scored.sort((a, z) => z.score - a.score);
     return scored.slice(0, 14).map((x) => x.b);
-  }, [query, tool, mac]);
+  }, [q, compactQuery, tool, mac]);
 
   /** collisions worth surfacing for this query - the "wrong answer" index */
   const queryCollisions = useMemo(() => {
-    const q = query.trim().toLowerCase();
     if (!q) return [];
     return KM_COLLISIONS.filter(
       (c) =>
-        c.key === q.replace(/\s/g, '') ||
+        c.key === compactQuery ||
         c.key.includes(q) ||
         c.reflex.toLowerCase().includes(q) ||
         KM_INTENTS.some(
           (i) => i.aliases.includes(q) && i.reflex.toLowerCase().includes(c.key)
         )
     ).slice(0, 3);
-  }, [query]);
+  }, [q, compactQuery]);
 
   /* --------------------------------------------------------- selection */
 
-  const selected = useMemo(() => {
-    if (!sel) return null;
-    const list = byKey.get(sel);
-    return list && list.length ? { key: sel, bindings: list } : null;
-  }, [sel, byKey]);
-
-  /** the same physical chord in every other tool - the cross-tool payoff */
-  const elsewhere = useMemo(() => {
-    if (!sel) return [];
-    const out: { tool: KmTool; bindings: KmBinding[] }[] = [];
-    for (const t of KM_TOOLS) {
-      if (t === tool) continue;
-      const hits: KmBinding[] = [];
-      for (const b of t.bindings) {
-        for (const c of chordsOf(b, mac)) {
-          if (
-            c.ctrl === mods.ctrl && c.alt === mods.alt && c.shift === mods.shift &&
-            canonKey(c.key) === sel
-          ) {
-            if (!hits.includes(b)) hits.push(b);
-          }
-        }
-      }
-      if (hits.length) out.push({ tool: t, bindings: hits.slice(0, 2) });
-    }
-    return out;
-  }, [sel, mods, mac, tool]);
+  const selected = sel && byKey.get(sel);
+  const elsewhere = mode === 'keyboard' && sel && selected
+    ? keyboards.flatMap((getKeyboard) => {
+        const { tool: other, byModifiers } = getKeyboard();
+        const hits = byModifiers[modifier].get(sel);
+        return other !== tool && hits ? [{ tool: other, bindings: hits.slice(0, 2) }] : [];
+      })
+    : [];
 
   /* ------------------------------------------------ keyboard navigation */
 
@@ -359,7 +313,7 @@ function KeymapExplorerLoaded({
   /* ------------------------------------------------------------ render */
 
   return (
-    <div className={rootClass}>
+    <div className={widgetFrame('kme-root')}>
       {/* ---- tool row ---- */}
       <div className="kme-bar">
         <div className="kme-tools" {...toolTabs.tabListProps} aria-label="Tool">
@@ -369,7 +323,6 @@ function KeymapExplorerLoaded({
               type="button"
               {...toolTabs.getTabProps(i)}
               className={`kme-tool${i === toolIdx ? ' kme-tool--on' : ''}`}
-              onClick={() => { setToolIdx(i); setSel(null); }}
             >
               {t.label}
               <span className="kme-tool-surface">{t.surface === 'ide' ? 'IDE' : 'CLI'}</span>
@@ -406,7 +359,6 @@ function KeymapExplorerLoaded({
             type="button"
             {...modeTabs.getTabProps(i)}
             className={`kme-mode${mode === m ? ' kme-mode--on' : ''}`}
-            onClick={() => setMode(m)}
           >
             {lab}
           </button>
@@ -437,7 +389,6 @@ function KeymapExplorerLoaded({
 
           <div
             className="kme-grid"
-            ref={gridRef}
             role="group"
             aria-label="Virtual keyboard. Arrow keys to move, Enter to inspect."
             onKeyDown={onGridKeyDown}
@@ -577,13 +528,13 @@ function KeymapExplorerLoaded({
             modifier; flat keys do nothing in {tool.label}.
           </p>
         )}
-        {mode === 'keyboard' && selected && (
+        {mode === 'keyboard' && sel && selected && (
           <>
             <p className="kme-detail-head">
-              <kbd className="kme-kbd kme-kbd--lg">{modString}{label(selected.key)}</kbd>
+              <kbd className="kme-kbd kme-kbd--lg">{modString}{label(sel)}</kbd>
               <span className="kme-detail-tool">in {tool.label}</span>
             </p>
-            {selected.bindings.map((b, i) => (
+            {selected.map((b, i) => (
               <div className="kme-bind" key={i}>
                 <p className="kme-bind-desc">{b.desc}</p>
                 <p className="kme-bind-meta">

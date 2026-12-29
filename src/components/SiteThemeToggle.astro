@@ -1,10 +1,3 @@
----
-// Light/dark toggle for the custom (non-Starlight) routes: homepage and blog.
-// Same storage key and behaviour as the Starlight ThemeSelect override
-// (src/components/ThemeSelect.astro), so a choice made on a docs page carries
-// over here and back. Styled with the custom-route tokens from Head.astro.
----
-
 <site-theme-toggle>
   <button
     type="button"
@@ -31,20 +24,20 @@
     width: 2.25rem;
     height: 2.25rem;
     padding: 0;
-    border: 1px solid var(--border-strong);
+    border: 1px solid var(--border-strong, var(--sl-color-gray-5));
     border-radius: 999px;
-    background: transparent;
-    color: var(--text-secondary);
+    background: var(--sl-color-bg-nav, transparent);
+    color: var(--text-secondary, var(--sl-color-text));
     cursor: pointer;
     transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
   }
   .site-theme-toggle:hover {
-    background: var(--surface-bg);
-    border-color: var(--accent-border);
-    color: var(--text-primary);
+    background: var(--surface-bg, var(--sl-color-gray-6));
+    border-color: var(--accent-border, var(--sl-color-gray-4));
+    color: var(--text-primary, var(--sl-color-text));
   }
   .site-theme-toggle:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--accent, var(--sl-color-accent));
     outline-offset: 2px;
   }
   .site-theme-toggle svg {
@@ -59,27 +52,38 @@
 </style>
 
 <script>
+  const root = document.documentElement;
+  const buttons = document.querySelectorAll<HTMLButtonElement>('site-theme-toggle button');
   const storageKey = 'starlight-theme';
 
-  class SiteThemeToggle extends HTMLElement {
-    constructor() {
-      super();
-      const button = this.querySelector('button');
-      const current = () =>
-        document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
-      const sync = () => {
-        button?.setAttribute('aria-pressed', current() === 'dark' ? 'true' : 'false');
-      };
-      sync();
-      button?.addEventListener('click', () => {
-        const next = current() === 'light' ? 'dark' : 'light';
-        document.documentElement.dataset.theme = next;
-        try {
-          localStorage.setItem(storageKey, next);
-        } catch {}
-        sync();
-      });
+  function syncButtons() {
+    for (const button of buttons) {
+      button.setAttribute('aria-pressed', String(root.dataset.theme === 'dark'));
     }
   }
-  customElements.define('site-theme-toggle', SiteThemeToggle);
+
+  // Follow the OS until the reader picks a theme, even if storage is blocked.
+  const light = matchMedia('(prefers-color-scheme: light)');
+  function followSystem() {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved === 'light' || saved === 'dark') return;
+    } catch {}
+    root.dataset.theme = light.matches ? 'light' : 'dark';
+    syncButtons();
+  }
+
+  syncButtons();
+  light.addEventListener('change', followSystem);
+  for (const button of buttons) {
+    button.addEventListener('click', () => {
+      light.removeEventListener('change', followSystem);
+      const next = root.dataset.theme === 'light' ? 'dark' : 'light';
+      root.dataset.theme = next;
+      try {
+        localStorage.setItem(storageKey, next);
+      } catch {}
+      syncButtons();
+    });
+  }
 </script>

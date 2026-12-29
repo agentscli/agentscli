@@ -77,24 +77,25 @@ const defaultLabel = tools[0]?.label ?? '';
   // Starlight syncs its own tab groups. Extend that contract to the React
   // comparators above each chapter without reaching into their implementation,
   // and keep the "Showing:" strip on every ToolTabs block in step with it.
-  const syncKeyed = 'starlight-tabs[data-sync-key="tool"]';
+  const groups = document.querySelectorAll('starlight-tabs[data-sync-key="tool"]');
+  const firstList = groups[0]?.querySelector('[role="tablist"]');
+  const strips = document.querySelectorAll('[data-tool-showing]');
+  let showing: string | undefined;
 
   function paintShowingStrips() {
-    const selected = document.querySelector<HTMLElement>(
-      `${syncKeyed} [role="tab"][aria-selected="true"]`,
-    );
+    const selected = firstList?.querySelector('[role="tab"][aria-selected="true"]');
     const label = selected?.textContent?.trim();
-    if (!label) return;
-    for (const strip of document.querySelectorAll<HTMLElement>('[data-tool-showing]')) {
-      strip.textContent = label;
-    }
+    if (!label || label === showing) return;
+    showing = label;
+    for (const strip of strips) strip.textContent = label;
+    return label;
   }
 
   window.addEventListener('agentscli:tool-preference', (event) => {
     const label = (event as CustomEvent<{ label?: string }>).detail?.label;
-    if (!label) return;
+    if (!label || label === showing) return;
 
-    for (const element of document.querySelectorAll(syncKeyed)) {
+    for (const element of groups) {
       const tabs = [...element.querySelectorAll<HTMLAnchorElement>('[role="tab"]')];
       const index = tabs.findIndex((tab) => tab.textContent?.trim() === label);
       const selected = tabs[index];
@@ -109,11 +110,14 @@ const defaultLabel = tools[0]?.label ?? '';
     paintShowingStrips();
   });
 
-  // A plain tab click never fires the event above, and Starlight restores the
-  // stored tab after this script runs. Watching aria-selected covers both.
-  const observer = new MutationObserver(paintShowingStrips);
-  for (const element of document.querySelectorAll(syncKeyed)) {
-    observer.observe(element, {
+  // Starlight keeps its lists in sync. Watch only the first list, once per
+  // page. Widget changes already updated the strips, so they don't echo.
+  if (firstList) {
+    const observer = new MutationObserver(() => {
+      const label = paintShowingStrips();
+      if (label) window.dispatchEvent(new CustomEvent('agentscli:tool-preference', { detail: { label } }));
+    });
+    observer.observe(firstList, {
       subtree: true,
       attributes: true,
       attributeFilter: ['aria-selected'],

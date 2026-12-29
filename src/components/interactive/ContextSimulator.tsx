@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import type { SimSegment } from './context-sim-types';
 import {
   AUTO_COMPACT_AT,
@@ -8,65 +8,50 @@ import {
 } from './context-sim-data';
 import { withCode } from './with-code';
 import './context-simulator.css';
-import { useWidgetFrame } from './widget-frame';
+import { widgetFrame } from './widget-frame';
 
-/** Replay steps 0..idx to get the window contents at that point. */
-function stateAt(idx: number): SimSegment[] {
-  let segs: SimSegment[] = [];
-  for (let i = 0; i <= idx; i++) {
-    const step = simSteps[i];
-    if (step.compact) {
-      segs = segs.filter((s) => step.compact!.keepIds.includes(s.id));
-      segs = [...segs, ...step.compact.add];
+// The walkthrough never changes. Build it once in order, keeping the same
+// segment objects in the bar and the legend so either can drive selection.
+function buildSnapshots() {
+  let segments: SimSegment[] = [];
+  return simSteps.map(({ compact, add }) => {
+    if (compact) {
+      segments = segments.filter((s) => compact.keepIds.includes(s.id)).concat(compact.add);
     }
-    if (step.add) segs = [...segs, ...step.add];
-  }
-  return segs;
+    if (add) segments = segments.concat(add);
+    const total = segments.reduce((sum, s) => sum + s.tokens, 0);
+    const legend = Object.entries(SIM_CATEGORY_LABEL)
+      .map(([cat, label]) => ({ cat, label, items: segments.filter((s) => s.category === cat) }))
+      .filter(({ items }) => items.length > 0);
+    return { segments, total, legend };
+  });
 }
+
+const snapshots = buildSnapshots();
 
 export default function ContextSimulator() {
   const [stepIdx, setStepIdx] = useState(0);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-
+  const [selected, setSelected] = useState<SimSegment | null>(null);
   const step = simSteps[stepIdx];
-  const segments = useMemo(() => stateAt(stepIdx), [stepIdx]);
-  const total = segments.reduce((sum, s) => sum + s.tokens, 0);
+  const { segments, total, legend } = snapshots[stepIdx];
   const pct = Math.round((total / WINDOW_TOKENS) * 100);
   const overThreshold = total >= AUTO_COMPACT_AT;
-  const selected = segments.find((s) => s.id === selectedId);
 
   const goTo = (idx: number) => {
+    if (idx === stepIdx || !simSteps[idx]) return;
     setStepIdx(idx);
-    setSelectedId(null);
+    setSelected(null);
   };
 
-  const categoriesPresent = useMemo(() => {
-    const seen = new Set(segments.map((s) => s.category));
-    return Object.keys(SIM_CATEGORY_LABEL).filter((c) => seen.has(c as never));
-  }, [segments]);
-
-  /**
-   * Legend chips are a full equivalent selector for the bar segments - the
-   * cleanest fix for segments that render only a few px wide (e.g. Rules at
-   * ~1% share) and are otherwise nearly untappable on touch. A category can
-   * back more than one segment at once (e.g. "Conversation" appears several
-   * times across a long session), so repeated taps cycle through them.
-   */
-  const selectCategory = (cat: string) => {
-    const inCat = segments.filter((s) => s.category === cat);
-    if (inCat.length === 0) return;
-    if (inCat.length === 1) {
-      const only = inCat[0];
-      setSelectedId(selectedId === only.id ? null : only.id);
-      return;
-    }
-    const curIdx = inCat.findIndex((s) => s.id === selectedId);
-    const next = inCat[(curIdx + 1) % inCat.length];
-    setSelectedId(next.id);
+  // Repeated taps cycle through segments in the category. A single segment
+  // toggles, just as it does in the bar.
+  const selectCategory = (items: SimSegment[]) => {
+    const index = selected ? items.indexOf(selected) : -1;
+    setSelected(items.length === 1 && index === 0 ? null : items[(index + 1) % items.length]);
   };
 
   return (
-    <div className={useWidgetFrame('cxs-root')}>
+    <div className={widgetFrame('cxs-root')}>
       <div className="cxs-header">
         <div className="cxs-step-meta">
           <span className="cxs-step-count">
@@ -77,30 +62,21 @@ export default function ContextSimulator() {
         <div className="cxs-controls">
           <button
             className="cxs-btn"
-            onClick={() => {
-              if (stepIdx === 0) return;
-              goTo(0);
-            }}
+            onClick={() => goTo(0)}
             aria-disabled={stepIdx === 0}
           >
             Reset
           </button>
           <button
             className="cxs-btn"
-            onClick={() => {
-              if (stepIdx === 0) return;
-              goTo(stepIdx - 1);
-            }}
+            onClick={() => goTo(stepIdx - 1)}
             aria-disabled={stepIdx === 0}
           >
             ← Back
           </button>
           <button
             className="cxs-btn cxs-btn-primary"
-            onClick={() => {
-              if (stepIdx === simSteps.length - 1) return;
-              goTo(stepIdx + 1);
-            }}
+            onClick={() => goTo(stepIdx + 1)}
             aria-disabled={stepIdx === simSteps.length - 1}
           >
             Next →
@@ -131,7 +107,7 @@ export default function ContextSimulator() {
             <button
               key={seg.id}
               className={
-                selectedId === seg.id
+                selected === seg
                   ? `cxs-seg cxs-seg-${seg.category} cxs-seg-selected`
                   : `cxs-seg cxs-seg-${seg.category}`
               }
@@ -139,7 +115,7 @@ export default function ContextSimulator() {
               title={`${seg.label} - ${seg.tokens}k`}
               aria-label={`${seg.label}, ${seg.tokens}k tokens`}
               onClick={() =>
-                setSelectedId(selectedId === seg.id ? null : seg.id)
+                setSelected(selected === seg ? null : seg)
               }
             />
           ))}
@@ -157,26 +133,23 @@ export default function ContextSimulator() {
       </div>
 
       <div className="cxs-legend">
-        {categoriesPresent.map((cat) => {
-          const isActive = !!selected && selected.category === cat;
-          const count = segments.filter((s) => s.category === cat).length;
+        {legend.map(({ cat, label, items }) => {
+          const count = items.length;
           return (
             <button
               key={cat}
               type="button"
-              className={
-                isActive ? 'cxs-legend-item cxs-legend-item-active' : 'cxs-legend-item'
-              }
-              aria-pressed={isActive}
+              className="cxs-legend-item"
+              aria-pressed={selected?.category === cat}
               aria-label={
                 count > 1
-                  ? `${SIM_CATEGORY_LABEL[cat]}, ${count} segments, tap to cycle through them`
-                  : `${SIM_CATEGORY_LABEL[cat]} segment`
+                  ? `${label}, ${count} segments, tap to cycle through them`
+                  : `${label} segment`
               }
-              onClick={() => selectCategory(cat)}
+              onClick={() => selectCategory(items)}
             >
               <span className={`cxs-swatch cxs-seg-${cat}`} aria-hidden="true" />
-              {SIM_CATEGORY_LABEL[cat]}
+              {label}
             </button>
           );
         })}

@@ -1,52 +1,29 @@
 ---
-// Shared blog feed + pagination. Rendered by /blog (page 1) and /blog/[page] (pages 2+).
+// Blog index, numbered pages and tag archives.
 import BlogLayout from "./BlogLayout.astro";
 import BlogSidebar from "./BlogSidebar.astro";
 import BlogPostCard from "./BlogPostCard.astro";
 import Head from "./Head.astro";
 import { getHero } from "../lib/cover";
+import { blogDate, getAuthor, pageUrl, type BlogPost } from "../lib/blog";
 
 interface Props {
-  posts: any[];
+  posts: BlogPost[];
   allTags: string[];
-  currentPage: number;
-  totalPages: number;
-  prevUrl: string | null;
-  nextUrl: string | null;
+  activeTag?: string;
+  currentPage?: number;
+  totalPages?: number;
 }
 
-const { posts, allTags, currentPage, totalPages, prevUrl, nextUrl } = Astro.props;
-
-// Author mapping for display
-const authorMap: Record<string, { name: string; initials: string }> = {
-  sourabh: { name: "Sourabh Kushwah", initials: "SO" },
-  sanjay: { name: "Sanjay Kushwah", initials: "SA" },
-};
-
-// Format date for display
-function formatDate(date: Date): string {
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-}
+const { posts, allTags, activeTag, currentPage = 1, totalPages = 1 } = Astro.props;
+const prevUrl = currentPage > 1 ? pageUrl(currentPage - 1) : null;
+const nextUrl = currentPage < totalPages ? pageUrl(currentPage + 1) : null;
 
 // Calculate read time (approx 200 words per minute)
 function calculateReadTime(content: string): string {
   const wordCount = content.split(/\s+/).length;
   const minutes = Math.ceil(wordCount / 200);
   return `${minutes} MIN READ`;
-}
-
-// Get author from frontmatter or config
-function getAuthor(post: any): { name: string; initials: string } {
-  const data = post.data as any;
-  if (data.authors) {
-    if (typeof data.authors === 'string') {
-      return authorMap[data.authors] || { name: data.authors, initials: "??" };
-    }
-    if (typeof data.authors === 'object' && data.authors.name) {
-      return { name: data.authors.name, initials: data.authors.name.split(' ').map((n: string) => n[0]).join('').toUpperCase() };
-    }
-  }
-  return { name: "Unknown", initials: "??" };
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -56,14 +33,16 @@ const canonicalPath = Astro.url.pathname.endsWith("/")
   ? Astro.url.pathname
   : Astro.url.pathname + "/";
 const canonicalUrl = new URL(canonicalPath, site).href;
-const pageTitle =
-  currentPage > 1
+const pageTitle = activeTag
+  ? `#${activeTag} | agents.cli`
+  : currentPage > 1
     ? `Engineering Blog - page ${currentPage} | agents.cli`
     : "Engineering Blog | agents.cli";
 const baseDescription =
   "Technical insights into multi-agent orchestration, local protocols, and developer-centric terminal workflows.";
-const pageDescription =
-  currentPage > 1
+const pageDescription = activeTag
+  ? `Posts tagged #${activeTag} on agents.cli.`
+  : currentPage > 1
     ? `${baseDescription} Page ${currentPage} of ${totalPages}.`
     : baseDescription;
 ---
@@ -76,34 +55,30 @@ const pageDescription =
     <meta name="description" content={pageDescription} />
     <title>{pageTitle}</title>
     <link rel="canonical" href={canonicalUrl} />
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="agents.cli" />
-    <meta property="og:title" content={pageTitle} />
-    <meta property="og:description" content={pageDescription} />
-    <meta property="og:url" content={canonicalUrl} />
-    <meta property="og:image" content={new URL("/og-default.png", site).href} />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content={pageTitle} />
-    <meta name="twitter:description" content={pageDescription} />
-    <meta name="twitter:image" content={new URL("/og-default.png", site).href} />
-    {
-      prevUrl && (
-        <link rel="prev" href={new URL(prevUrl.replace(/\/?$/, "/"), site).href} />
-      )
-    }
-    {
-      nextUrl && (
-        <link rel="next" href={new URL(nextUrl.replace(/\/?$/, "/"), site).href} />
-      )
-    }
-    <link
-      rel="alternate"
-      type="application/rss+xml"
-      title="agents.cli blog"
-      href={new URL("/blog/rss.xml", site).href}
-    />
+    {!activeTag && (
+      <>
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="agents.cli" />
+        <meta property="og:title" content={pageTitle} />
+        <meta property="og:description" content={pageDescription} />
+        <meta property="og:url" content={canonicalUrl} />
+        <meta property="og:image" content={new URL("/og-default.png", site).href} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={pageTitle} />
+        <meta name="twitter:description" content={pageDescription} />
+        <meta name="twitter:image" content={new URL("/og-default.png", site).href} />
+        {prevUrl && <link rel="prev" href={new URL(prevUrl, site).href} />}
+        {nextUrl && <link rel="next" href={new URL(nextUrl, site).href} />}
+        <link
+          rel="alternate"
+          type="application/rss+xml"
+          title="agents.cli blog"
+          href={new URL("/blog/rss.xml", site).href}
+        />
+      </>
+    )}
     <Head />
   </head>
   <body>
@@ -111,20 +86,24 @@ const pageDescription =
       <div class="blog-page">
         <section class="main-content">
           <div class="content-wrapper">
-            <BlogSidebar tags={allTags} />
-            <div class="blog-feed">
+            <BlogSidebar tags={allTags} activeTag={activeTag} />
+            <div class="blog-feed" data-tag-feed={activeTag}>
               <div class="blog-header">
-                <h1 class="blog-title">Engineering Blog</h1>
+                <h1 class="blog-title">{activeTag ? `#${activeTag}` : "Engineering Blog"}</h1>
                 <p class="blog-description">
-                  Technical insights into multi-agent orchestration, local protocols, and<br />
-                  developer-centric terminal workflows.
+                  {activeTag ? (
+                    <>{posts.length} post{posts.length === 1 ? "" : "s"} tagged <code>#{activeTag}</code>.</>
+                  ) : (
+                    <>Technical insights into multi-agent orchestration, local protocols, and<br />
+                    developer-centric terminal workflows.</>
+                  )}
                 </p>
               </div>
 
               <div class="tags-container">
                 <a
                   href="/blog/"
-                  class:list={["tag-pill", "active"]}
+                  class:list={["tag-pill", { active: !activeTag }]}
                   data-track="tag-filter"
                   data-tag="all"
                 >
@@ -133,7 +112,7 @@ const pageDescription =
                 {allTags.map((tag) => (
                   <a
                     href={`/blog/tag/${tag}/`}
-                    class="tag-pill"
+                    class:list={["tag-pill", { active: activeTag === tag }]}
                     data-track="tag-filter"
                     data-tag={tag}
                   >
@@ -144,20 +123,20 @@ const pageDescription =
 
               <div class="posts-list">
                 {posts.map((post, index) => {
-                  const data = post.data as any;
-                  const author = getAuthor(post);
+                  const { data } = post;
+                  const author = getAuthor(data.authors);
                   const heroImage = getHero(post.id);
                   return (
                     <>
                       <BlogPostCard
                         image={heroImage}
                         category={data.category || "DISCOVERIES"}
-                        date={formatDate(new Date(data.date))}
-                        title={post.data.seoTitle || post.data.title}
+                        date={blogDate.format(data.date)}
+                        title={data.seoTitle || data.title}
                         description={data.excerpt || data.description || ""}
                         authorInitials={author.initials}
                         authorName={author.name}
-                        readTime={calculateReadTime(post.body)}
+                        readTime={calculateReadTime(post.body ?? "")}
                         href={`/blog/${post.id.replace('blog/', '')}/`}
                         tags={data.tags}
                         eager={index < 2}
@@ -284,6 +263,15 @@ const pageDescription =
     max-width: 672px;
   }
 
+  .blog-description code {
+    font-family: 'Geist Mono', 'Fira Code', 'SF Mono', Monaco, monospace;
+    color: var(--accent);
+    background: var(--accent-soft);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 16px;
+  }
+
   .tags-container {
     display: flex;
     gap: 8px;
@@ -302,24 +290,16 @@ const pageDescription =
     font-size: 12px;
     font-weight: 500;
     color: var(--text-muted);
+    text-decoration: none;
     cursor: pointer;
     transition: all 0.2s ease;
   }
 
-  .tag-pill:hover {
-    background: var(--accent-soft);
-    border-color: var(--accent-border);
-    color: var(--accent);
-  }
-
+  .tag-pill:hover,
   .tag-pill.active {
     background: var(--accent-soft);
     border-color: var(--accent-border);
     color: var(--accent);
-  }
-
-  .tag-pill {
-    text-decoration: none;
   }
 
   .posts-list {
@@ -419,16 +399,16 @@ const pageDescription =
       display: none;
     }
 
-    .tags-container {
+    .blog-feed:not([data-tag-feed]) .tags-container {
       gap: 6px;
     }
 
-    .tag-pill {
+    .blog-feed:not([data-tag-feed]) .tag-pill {
       font-size: 11px;
       padding: 4px 10px;
     }
 
-    .posts-list {
+    .blog-feed:not([data-tag-feed]) .posts-list {
       gap: 32px;
     }
 

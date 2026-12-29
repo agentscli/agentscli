@@ -9,7 +9,7 @@ import {
 } from './guarantee-ladder-data';
 import { withCode } from './with-code';
 import './guarantee-ladder.css';
-import { useWidgetFrame, withResetFocus } from './widget-frame';
+import { widgetFrame, withResetFocus } from './widget-frame';
 
 interface Status {
   label: string;
@@ -92,7 +92,7 @@ export default function GuaranteeLadder() {
   }
 
   return (
-    <div className={useWidgetFrame('gld-root')}>
+    <div className={widgetFrame('gld-root')}>
       {!isDefault && (
         <button
           type="button"

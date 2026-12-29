@@ -8,7 +8,7 @@ import {
 } from './skill-economy-data';
 import { withCode } from './with-code';
 import './skill-economy.css';
-import { useWidgetFrame, withResetFocus } from './widget-frame';
+import { widgetFrame, withResetFocus } from './widget-frame';
 
 const fmt = (n: number) =>
   n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${Math.round(n)}`;
@@ -31,21 +31,16 @@ function reteachPerWeek(item: (typeof skeItems)[number], home: SkeHome): number 
   return 0;
 }
 
+// Every item starts in the rules file. Updates copy this record.
+const initialHomes = Object.fromEntries(skeItems.map((i) => [i.id, 'rule' as SkeHome]));
+
 export default function SkillEconomy() {
-  // The naive starting point: everything crammed into the rules file.
-  const [homes, setHomes] = useState<Record<string, SkeHome>>(
-    Object.fromEntries(skeItems.map((i) => [i.id, 'rule' as SkeHome]))
-  );
+  const [homes, setHomes] = useState(initialHomes);
 
   const place = (id: string, home: SkeHome) =>
     setHomes((prev) => ({ ...prev, [id]: home }));
 
-  // Default is everything crammed into the rules file (see useState above).
   const isDefault = skeItems.every((i) => homes[i.id] === 'rule');
-  const reset = () =>
-    setHomes(
-      Object.fromEntries(skeItems.map((i) => [i.id, 'rule' as SkeHome]))
-    );
 
   const costPerWeek = skeItems.reduce(
     (sum, i) => sum + tokensPerWeek(i, homes[i.id]),
@@ -85,12 +80,12 @@ export default function SkillEconomy() {
   }
 
   return (
-    <div className={useWidgetFrame('ske-root')}>
+    <div className={widgetFrame('ske-root')}>
       {!isDefault && (
         <button
           type="button"
           className="ske-reset"
-          onClick={withResetFocus(reset)}
+          onClick={withResetFocus(() => setHomes(initialHomes))}
           aria-label="Reset every item back to the rules file"
         >
           Reset
@@ -125,12 +120,7 @@ export default function SkillEconomy() {
                   aria-label={`Where should “${item.label}” live?`}
                 >
                   {(Object.keys(SKE_HOME_LABELS) as SkeHome[]).map((h) => (
-                    <label
-                      key={h}
-                      className={
-                        home === h ? 'ske-seg-btn ske-seg-on' : 'ske-seg-btn'
-                      }
-                    >
+                    <label key={h} className="ske-seg-btn">
                       <input
                         type="radio"
                         name={`ske-${item.id}`}

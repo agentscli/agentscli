@@ -1,61 +1,35 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   primitiveEntries,
   problemClusters,
+  type PrimitiveEntry,
 } from './primitive-picker-data';
 import { withCode } from './with-code';
 import './primitive-picker.css';
-import { useWidgetFrame } from './widget-frame';
+import { widgetFrame } from './widget-frame';
+
+const entries = new Map(primitiveEntries.map((entry) => [entry.id, entry]));
+const clusters = problemClusters.map((cluster) => ({
+  ...cluster,
+  entries: cluster.entryIds.map((id) => entries.get(id)).filter((entry) => entry !== undefined),
+}));
+
+interface Step {
+  cluster?: (typeof clusters)[number];
+  selected?: PrimitiveEntry;
+  returnTo?: string;
+}
 
 export default function PrimitivePicker() {
-  const [clusterId, setClusterId] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-
-  const cluster = problemClusters.find((c) => c.id === clusterId) ?? null;
-  const clusterEntries = cluster
-    ? cluster.entryIds
-        .map((id) => primitiveEntries.find((e) => e.id === id))
-        .filter((e): e is (typeof primitiveEntries)[number] => Boolean(e))
-    : [];
-  const selected = primitiveEntries.find((e) => e.id === selectedId);
-
-  // Focus management across the two steps.
-  const clusterRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const firstProblemRef = useRef<HTMLButtonElement | null>(null);
-  const returnFocusId = useRef<string | null>(null);
-  const mounted = useRef(false);
-
-  useEffect(() => {
-    // Don't steal focus on first paint - only on step changes.
-    if (!mounted.current) {
-      mounted.current = true;
-      return;
-    }
-    if (clusterId) {
-      firstProblemRef.current?.focus();
-    } else if (returnFocusId.current) {
-      clusterRefs.current[returnFocusId.current]?.focus();
-      returnFocusId.current = null;
-    }
-  }, [clusterId]);
-
-  const openCluster = (id: string) => {
-    setSelectedId(null);
-    setClusterId(id);
-  };
-
-  const goBack = () => {
-    returnFocusId.current = clusterId;
-    setSelectedId(null);
-    setClusterId(null);
-  };
+  // Each keyed step mounts its own focus target. Leave focus alone on first load.
+  const [{ cluster, selected, returnTo }, setStep] = useState<Step>({});
 
   return (
-    <div className={useWidgetFrame('ppk-root')}>
+    <div className={widgetFrame('ppk-root')}>
       {/* Screen-reader step announcement; focus moves too, but this is belt-and-braces. */}
       <span className="ppk-sr-live" aria-live="polite">
         {cluster
-          ? `Step 2 of 2: ${cluster.label}. ${clusterEntries.length} problems.`
+          ? `Step 2 of 2: ${cluster.label}. ${cluster.entries.length} problems.`
           : 'Step 1 of 2: pick the kind of problem.'}
       </span>
 
@@ -67,14 +41,12 @@ export default function PrimitivePicker() {
             role="group"
             aria-label="Pick the kind of problem"
           >
-            {problemClusters.map((c) => (
+            {clusters.map((c) => (
               <button
                 key={c.id}
-                ref={(el) => {
-                  clusterRefs.current[c.id] = el;
-                }}
+                autoFocus={returnTo === c.id}
                 className="ppk-cluster"
-                onClick={() => openCluster(c.id)}
+                onClick={() => setStep({ cluster: c })}
               >
                 <span className="ppk-cluster-label">{c.label}</span>
                 <span className="ppk-cluster-hint">{c.hint}</span>
@@ -87,7 +59,7 @@ export default function PrimitivePicker() {
           <div className="ppk-crumbs">
             <button
               className="ppk-back"
-              onClick={goBack}
+              onClick={() => setStep({ returnTo: cluster.id })}
               aria-label="Back to problem types"
             >
               ← Back
@@ -95,19 +67,13 @@ export default function PrimitivePicker() {
             <span className="ppk-crumb">{cluster.label}</span>
           </div>
           <div className="ppk-grid" role="group" aria-label={cluster.label}>
-            {clusterEntries.map((entry, i) => (
+            {cluster.entries.map((entry, i) => (
               <button
                 key={entry.id}
-                ref={i === 0 ? firstProblemRef : undefined}
-                className={
-                  entry.id === selectedId
-                    ? 'ppk-option ppk-option-active'
-                    : 'ppk-option'
-                }
-                aria-pressed={entry.id === selectedId}
-                onClick={() =>
-                  setSelectedId(entry.id === selectedId ? null : entry.id)
-                }
+                autoFocus={i === 0}
+                className="ppk-option"
+                aria-pressed={entry === selected}
+                onClick={() => setStep({ cluster, selected: entry === selected ? undefined : entry })}
               >
                 {entry.statement}
               </button>

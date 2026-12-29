@@ -8,7 +8,7 @@ import {
   type NapkinState,
 } from './napkin-math-data';
 import './napkin-math.css';
-import { useWidgetFrame, withResetFocus } from './widget-frame';
+import { widgetFrame, withResetFocus } from './widget-frame';
 
 /**
  * NapkinMath - stateful sim: sliders for the reader's own relay habit,
@@ -32,7 +32,7 @@ export default function NapkinMath() {
     state.days !== napkinDefaults.days;
 
   return (
-    <div className={useWidgetFrame('nm-root')}>
+    <div className={widgetFrame('nm-root')}>
       {dirty && (
         <button
           type="button"

@@ -33,22 +33,14 @@ export default defineConfig({
 			// Search titles: frontmatter `seoTitle`, or the tool name on course pages.
 			routeMiddleware: './src/lib/seo-title-middleware.ts',
 			components: {
-				ThemeSelect: './src/components/ThemeSelect.astro',
-				// Wraps Starlight's own Head and marks course routes with
-				// data-surface="course" so theme.css can give the course its
-				// book register without touching Foundations.
-				Head: './src/components/StarlightHead.astro',
+				ThemeProvider: './src/components/ThemeInit.astro',
+				ThemeSelect: './src/components/SiteThemeToggle.astro',
 				// Custom Sidebar override. It wins over starlight-sidebar-topics'
 				// own Sidebar override (the plugin merges user components last) and
 				// swaps the flat topic switcher for one that nests the course
 				// topics (Claude Code, Codex) under the "Courses" parent.
 				Sidebar: './src/components/Sidebar.astro',
-				// Adds the "Contents" button that opens the course sidebar as a
-				// drawer. Renders on /course/ routes only; every other page gets
-				// Starlight's header untouched.
-				// Adds the "Course · <course> · <module>" eyebrow above the h1 on
-				// /course/ routes, which replaces the two navigation surfaces the
-				// book register hides.
+				// Show the course and module above the lesson title.
 				PageTitle: './src/components/StarlightPageTitle.astro',
 			},
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/agentscli' }],

@@ -1,29 +1,44 @@
-import { getCollection } from 'astro:content';
+import { getCollection, type CollectionEntry } from 'astro:content';
 
 // Number of posts shown per blog listing page.
 export const PAGE_SIZE = 10;
 
-// True for blog entries that are publishable: dated AND not draft.
-// Content collections do NOT auto-exclude drafts - every route that lists or
-// renders posts must go through this predicate or drafts leak into prod.
-export function isPublishedPost(doc: { data: Record<string, unknown> }): boolean {
-  return 'date' in doc.data && Boolean(doc.data.date) && !doc.data.draft;
-}
+export type BlogPost = CollectionEntry<'blog'> & {
+  data: { date: Date; category?: string; wordCount?: number };
+};
 
-// All published blog posts, newest first.
+// All blog routes, including tags and RSS, exclude undated posts and drafts.
 export async function getBlogPosts() {
-  const allPosts = await getCollection('blog');
-  return allPosts
-    .filter(isPublishedPost)
-    .sort((a, b) =>
-      new Date((b.data as any).date).valueOf() - new Date((a.data as any).date).valueOf()
-    );
+  const posts = await getCollection('blog', (post): post is BlogPost =>
+    Boolean(post.data.date) && !post.data.draft
+  );
+  return posts.sort((a, b) => b.data.date.getTime() - a.data.date.getTime());
 }
 
 // Unique tags across all posts, for the filter pills.
-export function getAllTags(posts: any[]): string[] {
-  return [...new Set(posts.flatMap(p => (p.data as any).tags || []))];
+export function getAllTags(posts: BlogPost[]): string[] {
+  return [...new Set(posts.flatMap(p => p.data.tags ?? []))];
 }
+
+const authors: Record<string, { name: string; initials: string; title: string }> = {
+  sourabh: { name: 'Sourabh Kushwah', initials: 'SO', title: 'Software Engineer' },
+  sanjay: { name: 'Sanjay Kushwah', initials: 'SA', title: 'Software Engineer' },
+};
+
+export function getAuthor(author: BlogPost['data']['authors']) {
+  if (typeof author === 'string' && author) {
+    return authors[author] ?? { name: author, initials: '??', title: '' };
+  }
+  if (author && typeof author === 'object' && !Array.isArray(author)) {
+    const initials = author.name.split(' ').map(n => n[0]).join('').toUpperCase();
+    return { name: author.name, initials, title: author.title ?? '' };
+  }
+  return { name: 'Unknown', initials: '??', title: '' };
+}
+
+export const blogDate = new Intl.DateTimeFormat('en-US', {
+  month: 'short', day: 'numeric', year: 'numeric',
+});
 
 // Build the /blog URL for a given 1-indexed page (page 1 => /blog/).
 export function pageUrl(page: number): string {

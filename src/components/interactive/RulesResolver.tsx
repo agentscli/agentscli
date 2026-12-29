@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { rlrLocations, rlrTools } from './rules-resolver-data';
 import { withCode } from './with-code';
 import './rules-resolver.css';
-import { useWidgetFrame } from './widget-frame';
+import { widgetFrame } from './widget-frame';
+import WidgetToolTabs from './WidgetToolTabs';
 import { useAccessibleTabs } from './use-accessible-tabs';
 import { useSyncedToolIndex } from './use-synced-tool';
 
@@ -21,19 +22,8 @@ export default function RulesResolver() {
   const tabs = useAccessibleTabs(rlrTools.length, toolIdx, setToolIdx);
 
   return (
-    <div className={useWidgetFrame('rlr-root')}>
-      <div className="rlr-tabs" {...tabs.tabListProps} aria-label="Tool">
-        {rlrTools.map((t, i) => (
-          <button
-            key={t.slug}
-            {...tabs.getTabProps(i)}
-            className={i === toolIdx ? 'rlr-tab rlr-tab-active' : 'rlr-tab'}
-            onClick={() => setToolIdx(i)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+    <div className={widgetFrame('rlr-root')}>
+      <WidgetToolTabs tools={rlrTools} tabs={tabs} variant="bar" />
 
       <div className="rlr-body" {...tabs.panelProps}>
         <div className="rlr-picker">

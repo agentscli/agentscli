@@ -8,7 +8,7 @@ import {
 } from './edge-audit-data';
 import { withCode } from './with-code';
 import './edge-audit.css';
-import { useWidgetFrame, withResetFocus } from './widget-frame';
+import { widgetFrame, withResetFocus } from './widget-frame';
 
 const LANE_W = 100 / EA_PARTICIPANTS.length;
 
@@ -70,7 +70,7 @@ export default function EdgeAudit() {
     : '';
 
   return (
-    <div className={useWidgetFrame('ea-root')}>
+    <div className={widgetFrame('ea-root')}>
       {checkedCount > 0 && (
         <button
           type="button"

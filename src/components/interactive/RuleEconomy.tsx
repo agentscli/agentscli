@@ -6,7 +6,7 @@ import {
 } from './rule-economy-data';
 import { withCode } from './with-code';
 import './rule-economy.css';
-import { useWidgetFrame, withResetFocus } from './widget-frame';
+import { widgetFrame, withResetFocus } from './widget-frame';
 
 const fmt = (n: number) =>
   n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${Math.round(n)}`;
@@ -56,7 +56,7 @@ export default function RuleEconomy() {
   }
 
   return (
-    <div className={useWidgetFrame('rle-root')}>
+    <div className={widgetFrame('rle-root')}>
       {!isDefault && (
         <button
           type="button"
