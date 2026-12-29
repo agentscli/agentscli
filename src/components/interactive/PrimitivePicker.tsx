@@ -5,7 +5,7 @@ import {
 } from './primitive-picker-data';
 import { withCode } from './with-code';
 import './primitive-picker.css';
-import { useWidgetFrame } from './widget-frame';
+import { widgetFrame } from './widget-frame';
 
 export default function PrimitivePicker() {
   const [clusterId, setClusterId] = useState<string | null>(null);
@@ -51,7 +51,7 @@ export default function PrimitivePicker() {
   };
 
   return (
-    <div className={useWidgetFrame('ppk-root')}>
+    <div className={widgetFrame('ppk-root')}>
       {/* Screen-reader step announcement; focus moves too, but this is belt-and-braces. */}
       <span className="ppk-sr-live" aria-live="polite">
         {cluster

@@ -6,7 +6,7 @@ import React, {
   useState,
 } from 'react';
 import './cheat-sandbox.css';
-import { useWidgetFrame, withResetFocus } from './widget-frame';
+import { widgetFrame, withResetFocus } from './widget-frame';
 import { claudeCodeCheatsheet } from '../../data/cheatsheets/claude-code';
 import {
   BASE_BLOCKS,
@@ -59,7 +59,7 @@ const SEED_NOTE =
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export default function CheatSandbox() {
-  const rootClasses = useWidgetFrame('csb-root');
+  const rootClasses = widgetFrame('csb-root');
 
   // Seeded through the initializer so the server-rendered markup already
   // shows the seeded session (and no Reset button) before hydration.

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { rlrLocations, rlrTools } from './rules-resolver-data';
 import { withCode } from './with-code';
 import './rules-resolver.css';
-import { useWidgetFrame } from './widget-frame';
+import { widgetFrame } from './widget-frame';
 import { useAccessibleTabs } from './use-accessible-tabs';
 import { useSyncedToolIndex } from './use-synced-tool';
 
@@ -21,7 +21,7 @@ export default function RulesResolver() {
   const tabs = useAccessibleTabs(rlrTools.length, toolIdx, setToolIdx);
 
   return (
-    <div className={useWidgetFrame('rlr-root')}>
+    <div className={widgetFrame('rlr-root')}>
       <div className="rlr-tabs" {...tabs.tabListProps} aria-label="Tool">
         {rlrTools.map((t, i) => (
           <button

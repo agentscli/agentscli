@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { hookTools } from './hook-timeline-data';
 import { withCode } from './with-code';
 import './hook-timeline.css';
-import { useWidgetFrame } from './widget-frame';
+import { widgetFrame } from './widget-frame';
 import { useAccessibleTabs } from './use-accessible-tabs';
 import { useSyncedToolIndex } from './use-synced-tool';
 
@@ -22,7 +22,7 @@ export default function HookTimeline() {
   const tabs = useAccessibleTabs(hookTools.length, toolIdx, switchTool);
 
   return (
-    <div className={useWidgetFrame('hkt-root')}>
+    <div className={widgetFrame('hkt-root')}>
       <div className="hkt-tabs" {...tabs.tabListProps} aria-label="Tool">
         {hookTools.map((t, i) => (
           <button

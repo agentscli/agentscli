@@ -13,7 +13,7 @@ import {
 } from './permission-sim-data';
 import { withCode } from './with-code';
 import './permission-sim.css';
-import { useWidgetFrame } from './widget-frame';
+import { widgetFrame } from './widget-frame';
 import { useAccessibleTabs } from './use-accessible-tabs';
 import { useSyncedToolIndex } from './use-synced-tool';
 
@@ -246,7 +246,7 @@ export default function PermissionSim() {
   const tabs = useAccessibleTabs(TABS.length, tab, setTab);
 
   return (
-    <div className={useWidgetFrame('psim-root')}>
+    <div className={widgetFrame('psim-root')}>
       <div className="psim-tabs" {...tabs.tabListProps} aria-label="Tool">
         {TABS.map((tool, i) => (
           <button

@@ -3,7 +3,7 @@ import type { ExplorerNode, ToolData } from './config-explorer-types';
 import { configExplorerTools } from './config-explorer-data';
 import { withCode } from './with-code';
 import './config-explorer.css';
-import { useWidgetFrame } from './widget-frame';
+import { widgetFrame } from './widget-frame';
 import { useAccessibleTabs } from './use-accessible-tabs';
 import { useSyncedToolIndex } from './use-synced-tool';
 
@@ -189,7 +189,7 @@ export default function ConfigExplorer({ initialTool }: { initialTool?: string }
   };
 
   return (
-    <div className={useWidgetFrame('cx-root')}>
+    <div className={widgetFrame('cx-root')}>
       {!hydrated && (
         // Not display:none - browsers won't scroll to a hidden fragment target.
         <div

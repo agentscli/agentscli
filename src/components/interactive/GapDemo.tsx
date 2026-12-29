@@ -3,7 +3,7 @@ import type { GapMode } from './gap-demo-data';
 import { gapChips, gapPrompt, gapRuns } from './gap-demo-data';
 import { withCode } from './with-code';
 import './gap-demo.css';
-import { useWidgetFrame } from './widget-frame';
+import { widgetFrame } from './widget-frame';
 
 const STEP_MS = 1000;
 const FLIP_PAUSE_MS = 2200;
@@ -69,7 +69,7 @@ export default function GapDemo() {
   };
 
   return (
-    <div className={useWidgetFrame('hgd-root')}>
+    <div className={widgetFrame('hgd-root')}>
       <div className="hgd-prompt">{gapPrompt}</div>
 
       <div className="hgd-controls">

@@ -2,7 +2,7 @@ import type { PpkToolId } from './plugin-packer-data';
 import { ppkPieces, ppkTools } from './plugin-packer-data';
 import { withCode } from './with-code';
 import './plugin-packer.css';
-import { useWidgetFrame } from './widget-frame';
+import { widgetFrame } from './widget-frame';
 import { useAccessibleTabs } from './use-accessible-tabs';
 import { useSyncedToolIndex } from './use-synced-tool';
 
@@ -16,7 +16,7 @@ export default function PluginPacker() {
   const tabs = useAccessibleTabs(ppkTools.length, toolIdx, setToolIdx);
 
   return (
-    <div className={useWidgetFrame('ppk-pack-root')}>
+    <div className={widgetFrame('ppk-pack-root')}>
       <div className="ppk-tools" {...tabs.tabListProps} aria-label="Tool">
         {ppkTools.map((t) => (
           <button

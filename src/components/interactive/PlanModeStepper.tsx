@@ -3,7 +3,7 @@ import type { PmsToolId } from './plan-mode-stepper-data';
 import { pmsStages, pmsTools } from './plan-mode-stepper-data';
 import { withCode } from './with-code';
 import './plan-mode-stepper.css';
-import { useWidgetFrame } from './widget-frame';
+import { widgetFrame } from './widget-frame';
 import { useAccessibleTabs } from './use-accessible-tabs';
 import { useSyncedToolIndex } from './use-synced-tool';
 
@@ -17,7 +17,7 @@ export default function PlanModeStepper() {
   const tabs = useAccessibleTabs(pmsTools.length, toolIdx, setToolIdx);
 
   return (
-    <div className={useWidgetFrame('pms-root')}>
+    <div className={widgetFrame('pms-root')}>
       <div className="pms-tools" {...tabs.tabListProps} aria-label="Tool">
         {pmsTools.map((t) => (
           <button

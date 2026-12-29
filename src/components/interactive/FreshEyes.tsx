@@ -12,7 +12,7 @@ import {
 } from './fresh-eyes-data';
 import { withCode } from './with-code';
 import './fresh-eyes.css';
-import { useWidgetFrame, withResetFocus } from './widget-frame';
+import { widgetFrame, withResetFocus } from './widget-frame';
 
 /** Interpolate {opens} and the {s} plural suffix into a data template. */
 const interp = (template: string, opens: number) =>
@@ -138,7 +138,7 @@ export default function FreshEyes() {
   let fileIdx = -1;
 
   return (
-    <div className={useWidgetFrame('fresh-eyes-root')}>
+    <div className={widgetFrame('fresh-eyes-root')}>
       {!isDefault && (
         <button
           type="button"

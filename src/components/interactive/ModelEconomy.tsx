@@ -11,7 +11,7 @@ import {
 } from './model-economy-data';
 import { withCode } from './with-code';
 import './model-economy.css';
-import { useWidgetFrame, withResetFocus } from './widget-frame';
+import { widgetFrame, withResetFocus } from './widget-frame';
 
 interface Dial {
   model: MdeModel;
@@ -181,7 +181,7 @@ export default function ModelEconomy() {
   }
 
   return (
-    <div className={useWidgetFrame('mde-root')}>
+    <div className={widgetFrame('mde-root')}>
       {!isDefault && (
         <button
           type="button"

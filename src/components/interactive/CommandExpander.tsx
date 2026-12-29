@@ -3,7 +3,7 @@ import type { CxpSeg, CxpToolId } from './command-expander-data';
 import { cxpTools } from './command-expander-data';
 import { withCode } from './with-code';
 import './command-expander.css';
-import { useWidgetFrame } from './widget-frame';
+import { widgetFrame } from './widget-frame';
 import { useAccessibleTabs } from './use-accessible-tabs';
 import { useSyncedToolIndex } from './use-synced-tool';
 
@@ -30,7 +30,7 @@ export default function CommandExpander() {
   const tabs = useAccessibleTabs(cxpTools.length, toolIdx, setToolIdx);
 
   return (
-    <div className={useWidgetFrame('cxp-root')}>
+    <div className={widgetFrame('cxp-root')}>
       <div className="cxp-tools" {...tabs.tabListProps} aria-label="Tool">
         {cxpTools.map((t) => (
           <button

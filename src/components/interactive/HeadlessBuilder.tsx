@@ -3,7 +3,7 @@ import type { HlbOutputId, HlbPostureId, HlbToolId } from './headless-builder-da
 import { hlbAssemble, hlbOutputs, hlbPostures, hlbTasks, hlbTools } from './headless-builder-data';
 import { withCode } from './with-code';
 import './headless-builder.css';
-import { useWidgetFrame } from './widget-frame';
+import { widgetFrame } from './widget-frame';
 import { useAccessibleTabs } from './use-accessible-tabs';
 import { useSyncedToolIndex } from './use-synced-tool';
 
@@ -57,7 +57,7 @@ export default function HeadlessBuilder() {
   const tabs = useAccessibleTabs(hlbTools.length, toolIdx, setToolIdx);
 
   return (
-    <div className={useWidgetFrame('hlb-root')}>
+    <div className={widgetFrame('hlb-root')}>
       <div className="hlb-tools" {...tabs.tabListProps} aria-label="Tool">
         {hlbTools.map((t) => (
           <button

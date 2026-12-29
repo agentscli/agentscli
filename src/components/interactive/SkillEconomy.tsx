@@ -8,7 +8,7 @@ import {
 } from './skill-economy-data';
 import { withCode } from './with-code';
 import './skill-economy.css';
-import { useWidgetFrame, withResetFocus } from './widget-frame';
+import { widgetFrame, withResetFocus } from './widget-frame';
 
 const fmt = (n: number) =>
   n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${Math.round(n)}`;
@@ -85,7 +85,7 @@ export default function SkillEconomy() {
   }
 
   return (
-    <div className={useWidgetFrame('ske-root')}>
+    <div className={widgetFrame('ske-root')}>
       {!isDefault && (
         <button
           type="button"

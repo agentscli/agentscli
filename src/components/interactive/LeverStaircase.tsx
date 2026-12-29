@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { withCode } from './with-code';
 import { levers, staircaseCopy } from './lever-staircase-data';
 import './lever-staircase.css';
-import { useWidgetFrame } from './widget-frame';
+import { widgetFrame } from './widget-frame';
 
 /**
  * LeverStaircase - the six context-engineering levers drawn as a climbable
@@ -15,7 +15,7 @@ export default function LeverStaircase() {
   const lever = levers[active];
 
   return (
-    <div className={useWidgetFrame('ls-root')}>
+    <div className={widgetFrame('ls-root')}>
       <p className="ls-title">{staircaseCopy.title}</p>
       <p className="ls-climb">{staircaseCopy.climb}</p>
 

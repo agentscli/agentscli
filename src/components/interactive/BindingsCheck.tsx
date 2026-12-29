@@ -10,7 +10,7 @@ import {
 } from './bindings-check-data';
 import { withCode } from './with-code';
 import './bindings-check.css';
-import { useWidgetFrame, withResetFocus } from './widget-frame';
+import { widgetFrame, withResetFocus } from './widget-frame';
 
 type BcReveal = 'grep' | 'rebrand';
 type BcMark = 'flagged' | 'missed' | 'false-alarm' | null;
@@ -97,7 +97,7 @@ export default function BindingsCheck() {
 
   return (
     <div
-      className={useWidgetFrame('bc-root')}
+      className={widgetFrame('bc-root')}
       style={rootStyle}
       data-rebranded={rebranded || undefined}
     >

@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { withCode } from './with-code';
 import './terminal-replay.css';
-import { useWidgetFrame } from './widget-frame';
+import { widgetFrame } from './widget-frame';
 
 /**
  * TerminalReplay - the script-driven-terminal engine, not a widget itself.
@@ -547,7 +547,7 @@ export default function TerminalReplay({ script }: { script: TrScript }) {
   );
 
   return (
-    <div className={useWidgetFrame('tr-root')}>
+    <div className={widgetFrame('tr-root')}>
       <div className="tr-head">
         <p className="tr-lead">{withCode(script.lead)}</p>
         {(running || qi > 0) && (

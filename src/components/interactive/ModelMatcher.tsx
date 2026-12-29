@@ -3,7 +3,7 @@ import type { MmtScopeId, MmtToolId } from './model-matcher-data';
 import { mmtScopes, mmtTasks, mmtTools } from './model-matcher-data';
 import { withCode } from './with-code';
 import './model-matcher.css';
-import { useWidgetFrame } from './widget-frame';
+import { widgetFrame } from './widget-frame';
 import { useAccessibleTabs } from './use-accessible-tabs';
 import { useSyncedToolIndex } from './use-synced-tool';
 
@@ -51,7 +51,7 @@ export default function ModelMatcher() {
   const tabs = useAccessibleTabs(mmtTools.length, toolIdx, setToolIdx);
 
   return (
-    <div className={useWidgetFrame('mmt-root')}>
+    <div className={widgetFrame('mmt-root')}>
       <div className="mmt-tools" {...tabs.tabListProps} aria-label="Tool">
         {mmtTools.map((t) => (
           <button

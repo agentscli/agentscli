@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { useWidgetFrame } from './widget-frame';
+import { widgetFrame } from './widget-frame';
 import { withCode } from './with-code';
 import type { KmBinding, KmTool } from './keymap-explorer-data';
 import './keymap-explorer.css';
@@ -116,7 +116,7 @@ const MODES: [Mode, string][] = [
 /* ----------------------------------------------------------- component */
 
 export default function KeymapExplorer() {
-  const rootClass = useWidgetFrame('kme-root');
+  const rootClass = widgetFrame('kme-root');
   const [data, setData] = useState<KeymapData | null>(null);
 
   useEffect(() => {

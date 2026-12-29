@@ -8,7 +8,7 @@ import {
 } from './autonomy-dial-data';
 import { withCode } from './with-code';
 import './autonomy-dial.css';
-import { useWidgetFrame } from './widget-frame';
+import { widgetFrame } from './widget-frame';
 
 function AxisGroup({
   name,
@@ -52,7 +52,7 @@ export default function AutonomyDial() {
   const cell = adlCells[`${rev}/${blast}`];
 
   return (
-    <div className={useWidgetFrame('adl-root')}>
+    <div className={widgetFrame('adl-root')}>
       <p className="adl-lead">
         Two questions decide how much leash a task earns - neither of them is
         “how hard is it.” Set both for the work in front of you and read the
