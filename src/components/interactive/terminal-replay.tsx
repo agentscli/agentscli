@@ -118,13 +118,12 @@ const PANEL_MS = 300;
 const AFTER_TYPE_MS = 380;
 const AUTOSTART_MS = 700;
 
+type LineEvent = { t: 'type' | 'line'; line: TrLine; beat: number };
+
 type TrEvent =
-  | { t: 'type'; line: TrLine; beat: number }
-  | { t: 'line'; line: TrLine; beat: number }
+  | LineEvent
   | { t: 'panel'; op: TrPanelOp; beat: number }
   | { t: 'hold'; ms: number };
-
-type TrPhase = 'intro' | 'decision' | 'branch' | 'done';
 
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' &&
@@ -135,9 +134,7 @@ function flatten(beats: TrBeat[], beatOffset: number): TrEvent[] {
   beats.forEach((beat, i) => {
     const b = beatOffset + i;
     for (const line of beat.lines) {
-      out.push(
-        line.kind === 'user' ? { t: 'type', line, beat: b } : { t: 'line', line, beat: b },
-      );
+      out.push({ t: line.kind === 'user' ? 'type' : 'line', line, beat: b });
     }
     if (beat.panel) out.push({ t: 'panel', op: beat.panel, beat: b });
     if (beat.holdMs) out.push({ t: 'hold', ms: beat.holdMs });
@@ -153,36 +150,57 @@ const LINE_PREFIX: Record<TrLine['kind'], string> = {
   warn: '⚠ ',
 };
 
+// Keep each keystroke local to the prompt. The rest of the scene only
+// updates when the player advances to another event.
+function TypedPrompt({ text, running, onDone }: {
+  text: string;
+  running: boolean;
+  onDone: () => void;
+}) {
+  const [chars, setChars] = useState(0);
+  useEffect(() => {
+    if (!running) return;
+    const timer = chars < text.length
+      ? setTimeout(() => setChars(chars + 1), TYPE_MS)
+      : setTimeout(onDone, AFTER_TYPE_MS);
+    return () => clearTimeout(timer);
+  }, [running, text, chars, onDone]);
+
+  return <>{text.slice(0, chars)}<span className="tr-caret">▌</span></>;
+}
+
 export default function TerminalReplay({ script }: { script: TrScript }) {
   const introEvents = useMemo(() => flatten(script.intro, 0), [script]);
+  // Replay can restart at event zero while its first prompt is still typing.
+  // Give every run a fresh key so both the prompt and its timer reset.
+  const [{ choice: chosen, queue, run }, setPlayback] = useState<{
+    choice?: TrChoice;
+    queue: TrEvent[];
+    run: number;
+  }>({ queue: introEvents, run: 0 });
+  // Before autoplay starts, preview the first event without starting its timer.
+  const [position, setPosition] = useState<number | null>(null);
+  const qi = position ?? 0;
+  const current = queue[qi];
+  const canInspect = !current;
+  const running = position !== null && !canInspect;
+  const deciding = canInspect && !chosen && script.choices.length > 0;
 
-  const [queue, setQueue] = useState<TrEvent[]>(introEvents);
-  const [qi, setQi] = useState(0);
-  const [chars, setChars] = useState(0);
-  const [running, setRunning] = useState(false);
-  const [phase, setPhase] = useState<TrPhase>('intro');
-  const [chosen, setChosen] = useState<TrChoice | null>(null);
   // Inspect mode: hover is transient, a click/tap pins. Beat index or null.
   const [hovered, setHovered] = useState<number | null>(null);
   const [pinned, setPinned] = useState<number | null>(null);
 
   const termRef = useRef<HTMLDivElement>(null);
   const blocksRef = useRef<HTMLUListElement>(null);
-  const decisionRef = useRef<HTMLDivElement>(null);
   // Roving-tabindex pointers: which inspectable line / block currently holds
   // the group's single Tab stop. null before inspect mode begins.
   const [roveLine, setRoveLine] = useState<number | null>(null);
   const [roveBlock, setRoveBlock] = useState<number | null>(null);
   const lineRefs = useRef(new Map<number, HTMLDivElement>());
   const blockRefs = useRef(new Map<number, HTMLLIElement>());
-  // Move focus to the decision bar only when playback was user-initiated
-  // (restart / skip) - never on first autoplay, so we don't steal focus from
-  // a reader mid-page.
-  const focusDecisionRef = useRef(false);
-  // Same idea for the verdict after a user pick: the choice buttons unmount,
-  // so focus parks on the terminal during playback and lands on the verdict.
-  const focusVerdictRef = useRef(false);
-  const verdictRef = useRef<HTMLDivElement>(null);
+  // Move focus after a user action, never on initial autoplay.
+  const focusResult = useRef(false);
+  const resultRef = useRef<HTMLDivElement>(null);
   const uid = useId();
   const decisionPromptId = `${uid}-decision`;
 
@@ -190,58 +208,23 @@ export default function TerminalReplay({ script }: { script: TrScript }) {
   // into view. Reduced motion skips playback and lands on the decision.
   useEffect(() => {
     if (prefersReducedMotion()) {
-      setQi(introEvents.length);
-      setPhase(script.choices.length ? 'decision' : 'done');
+      setPosition(introEvents.length);
       return;
     }
-    const timer = setTimeout(() => setRunning(true), AUTOSTART_MS);
+    const timer = setTimeout(() => setPosition(0), AUTOSTART_MS);
     return () => clearTimeout(timer);
-  }, [introEvents, script]);
+  }, [introEvents]);
 
-  // The player: one timeout per tick, everything else derived from (queue, qi, chars).
   useEffect(() => {
-    if (!running) return;
-    if (qi >= queue.length) {
-      setRunning(false);
-      setPhase(chosen || !script.choices.length ? 'done' : 'decision');
-      return;
-    }
-    const ev = queue[qi];
-    let timer: ReturnType<typeof setTimeout>;
-    if (ev.t === 'type' && chars < ev.line.text.length) {
-      timer = setTimeout(() => setChars((c) => c + 1), TYPE_MS);
-    } else {
-      const wait =
-        ev.t === 'type' ? AFTER_TYPE_MS : ev.t === 'hold' ? ev.ms : ev.t === 'panel' ? PANEL_MS : LINE_MS;
-      timer = setTimeout(() => {
-        setQi((q) => q + 1);
-        setChars(0);
-      }, wait);
-    }
+    if (!running || current.t === 'type') return;
+    const wait = current.t === 'hold' ? current.ms : current.t === 'panel' ? PANEL_MS : LINE_MS;
+    const timer = setTimeout(() => setPosition(qi + 1), wait);
     return () => clearTimeout(timer);
-  }, [running, qi, chars, queue, chosen, script]);
+  }, [running, current, qi, run]);
 
-  // Visible terminal lines: every line event at or before the playhead;
-  // a type event at the playhead shows its typed-so-far slice.
-  const lines = useMemo(() => {
-    const out: { line: TrLine; beat: number; partial?: number }[] = [];
-    const last = Math.min(qi, queue.length - 1);
-    for (let i = 0; i <= last; i++) {
-      const ev = queue[i];
-      if (ev.t === 'line') out.push({ line: ev.line, beat: ev.beat });
-      else if (ev.t === 'type')
-        out.push(
-          i === qi
-            ? { line: ev.line, beat: ev.beat, partial: chars }
-            : { line: ev.line, beat: ev.beat },
-        );
-    }
-    return out;
-  }, [queue, qi, chars]);
-
-  // Panel state: replay every panel op up to the playhead. Each block
-  // remembers the beat that added it; each noted beat feeds inspect mode.
-  const { blocks, note, beatNotes, inspectable } = useMemo(() => {
+  // Reconstruct the transcript and panel together up to the playhead.
+  const { lines, blocks, note, beatNotes, inspectable } = useMemo(() => {
+    const lines: LineEvent[] = [];
     let acc: (TrBlock & { beat: number })[] = [];
     let n = '';
     const notes = new Map<number, string>();
@@ -249,6 +232,7 @@ export default function TerminalReplay({ script }: { script: TrScript }) {
     const last = Math.min(qi, queue.length - 1);
     for (let i = 0; i <= last; i++) {
       const ev = queue[i];
+      if (ev.t === 'line' || ev.t === 'type') lines.push(ev);
       if (ev.t !== 'panel') continue;
       insp.add(ev.beat);
       if (ev.op.clearExcept) acc = acc.filter((b) => ev.op.clearExcept!.includes(b.id));
@@ -258,7 +242,7 @@ export default function TerminalReplay({ script }: { script: TrScript }) {
         notes.set(ev.beat, ev.op.note);
       }
     }
-    return { blocks: acc, note: n, beatNotes: notes, inspectable: insp };
+    return { lines, blocks: acc, note: n, beatNotes: notes, inspectable: insp };
   }, [queue, qi]);
 
   const total = blocks.reduce((sum, b) => sum + (b.value ?? 0), 0);
@@ -283,26 +267,28 @@ export default function TerminalReplay({ script }: { script: TrScript }) {
     };
   };
 
+  // Follow prompts when they wrap onto a new row, without reading layout
+  // after each character. Stop observing as soon as typing ends.
+  const typing = current?.t === 'type';
   useEffect(() => {
     const el = termRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [lines.length, chars, phase]);
+    if (!el) return;
+    const follow = () => { el.scrollTop = el.scrollHeight; };
+    if (typing && el.lastElementChild) {
+      const observer = new ResizeObserver(follow);
+      observer.observe(el.lastElementChild);
+      return () => observer.disconnect();
+    }
+    follow();
+  }, [lines.length, typing, canInspect, run]);
 
-  // When the decision bar appears, move focus to it so screen-reader and
-  // keyboard users hear the question - but only if playback was user-initiated
-  // (restart / skip), never on first autoplay.
   useEffect(() => {
-    if (phase === 'decision' && focusDecisionRef.current) {
-      focusDecisionRef.current = false;
-      decisionRef.current?.focus();
+    if (canInspect && focusResult.current) {
+      focusResult.current = false;
+      resultRef.current?.focus();
     }
-    if (phase === 'done' && focusVerdictRef.current) {
-      focusVerdictRef.current = false;
-      verdictRef.current?.focus();
-    }
-  }, [phase]);
+  }, [canInspect, run]);
 
-  const canInspect = !running && (phase === 'decision' || phase === 'done');
   const inspected = canInspect ? hovered ?? pinned : null;
   const shownNote =
     inspected !== null ? beatNotes.get(inspected) ?? '' : note;
@@ -463,55 +449,21 @@ export default function TerminalReplay({ script }: { script: TrScript }) {
     return `${base} ${inspected === beat ? 'tr-hl' : 'tr-dim'}`;
   };
 
-  const pick = (choice: TrChoice) => {
-    const events = [...introEvents, ...flatten(choice.beats, script.intro.length)];
-    setQueue(events);
-    setChosen(choice);
-    setChars(0);
+  const play = (choice?: TrChoice) => {
+    const events = choice
+      ? [...introEvents, ...flatten(choice.beats, script.intro.length)]
+      : introEvents;
+    setPlayback((prev) => ({ choice, queue: events, run: prev.run + 1 }));
+    setPosition(prefersReducedMotion() ? events.length : choice ? introEvents.length : 0);
     clearInspect();
-    focusVerdictRef.current = true;
+    focusResult.current = true;
     termRef.current?.focus({ preventScroll: true });
-    if (prefersReducedMotion()) {
-      setQi(events.length);
-      setRunning(false);
-      if (phase === 'done') {
-        // The phase effect won't re-run when phase is already 'done', so
-        // move focus to the verdict after this render lands.
-        focusVerdictRef.current = false;
-        requestAnimationFrame(() => verdictRef.current?.focus());
-      } else {
-        setPhase('done');
-      }
-    } else {
-      setQi(introEvents.length);
-      setPhase('branch');
-      setRunning(true);
-    }
   };
 
-  const restart = () => {
-    setQueue(introEvents);
-    setChosen(null);
-    setChars(0);
-    clearInspect();
-    focusDecisionRef.current = true;
-    focusVerdictRef.current = false;
-    termRef.current?.focus({ preventScroll: true });
-    if (prefersReducedMotion()) {
-      setQi(introEvents.length);
-      setPhase(script.choices.length ? 'decision' : 'done');
-      setRunning(false);
-    } else {
-      setQi(0);
-      setPhase('intro');
-      setRunning(true);
-    }
-  };
-
+  const restart = () => play();
   const skip = () => {
-    setChars(0);
-    setQi(queue.length);
-    focusDecisionRef.current = true;
+    focusResult.current = true;
+    setPosition(queue.length);
   };
 
   const cap = script.capacity;
@@ -611,7 +563,8 @@ export default function TerminalReplay({ script }: { script: TrScript }) {
                 : 'Terminal session replay'
             }
           >
-            {lines.map(({ line, beat, partial }, i) => {
+            {lines.map((event, i) => {
+              const { line, beat } = event;
               const active = canInspect && inspectable.has(beat);
               return (
                 <div
@@ -624,12 +577,18 @@ export default function TerminalReplay({ script }: { script: TrScript }) {
                   {...lineProps(i, beat, active)}
                 >
                   {LINE_PREFIX[line.kind]}
-                  {partial === undefined ? line.text : line.text.slice(0, partial)}
-                  {partial !== undefined && <span className="tr-caret">▌</span>}
+                  {event === current && typing ? (
+                    <TypedPrompt
+                      key={run}
+                      text={line.text}
+                      running={running}
+                      onDone={() => setPosition(qi + 1)}
+                    />
+                  ) : line.text}
                 </div>
               );
             })}
-            {phase === 'decision' && (
+            {deciding && (
               <div className="tr-line tr-line--user" aria-hidden="true">
                 ❯ <span className="tr-caret">▌</span>
               </div>
@@ -690,10 +649,10 @@ export default function TerminalReplay({ script }: { script: TrScript }) {
         </p>
       )}
 
-      {phase === 'decision' && (
+      {deciding && (
         <div
           className="tr-decision"
-          ref={decisionRef}
+          ref={resultRef}
           tabIndex={-1}
           role="group"
           aria-labelledby={decisionPromptId}
@@ -704,7 +663,7 @@ export default function TerminalReplay({ script }: { script: TrScript }) {
           </p>
           <div className="tr-decision-btns" role="group" aria-label="What happens next">
             {script.choices.map((c) => (
-              <button key={c.id} className="tr-btn" onClick={() => pick(c)}>
+              <button key={c.id} className="tr-btn" onClick={() => play(c)}>
                 {c.button}
               </button>
             ))}
@@ -712,9 +671,9 @@ export default function TerminalReplay({ script }: { script: TrScript }) {
         </div>
       )}
 
-      {phase === 'done' && chosen && (
+      {canInspect && chosen && (
         <div
-          ref={verdictRef}
+          ref={resultRef}
           tabIndex={-1}
           className={`tr-verdict tr-verdict--${chosen.verdictTone}`}
           aria-live="polite"
@@ -724,7 +683,7 @@ export default function TerminalReplay({ script }: { script: TrScript }) {
             {script.choices
               .filter((c) => c.id !== chosen.id)
               .map((c) => (
-                <button key={c.id} className="tr-btn tr-btn--ghost" onClick={() => pick(c)}>
+                <button key={c.id} className="tr-btn tr-btn--ghost" onClick={() => play(c)}>
                   {c.replay}
                 </button>
               ))}
