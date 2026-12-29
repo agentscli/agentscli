@@ -4,39 +4,10 @@ import { mmtScopes, mmtTasks, mmtTools } from './model-matcher-data';
 import { withCode } from './with-code';
 import './model-matcher.css';
 import { widgetFrame } from './widget-frame';
+import ChoiceRow from './ChoiceRow';
 import WidgetToolTabs from './WidgetToolTabs';
 import { useAccessibleTabs } from './use-accessible-tabs';
 import { useSyncedToolIndex } from './use-synced-tool';
-
-function ChoiceRow<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: { id: T; label: string }[];
-  value: T;
-  onChange: (id: T) => void;
-}) {
-  return (
-    <div className="mmt-row" role="group" aria-label={label}>
-      <span className="mmt-row-label">{label}</span>
-      <div className="mmt-row-options">
-        {options.map((o) => (
-          <button
-            key={o.id}
-            className={value === o.id ? 'mmt-choice mmt-choice-active' : 'mmt-choice'}
-            aria-pressed={value === o.id}
-            onClick={() => onChange(o.id)}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 export default function ModelMatcher() {
   const [toolIdx, setToolIdx] = useSyncedToolIndex(mmtTools);

@@ -4,39 +4,10 @@ import { hlbAssemble, hlbOutputs, hlbPostures, hlbTasks, hlbTools } from './head
 import { withCode } from './with-code';
 import './headless-builder.css';
 import { widgetFrame } from './widget-frame';
+import ChoiceRow from './ChoiceRow';
 import WidgetToolTabs from './WidgetToolTabs';
 import { useAccessibleTabs } from './use-accessible-tabs';
 import { useSyncedToolIndex } from './use-synced-tool';
-
-function ChoiceRow<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: { id: T; label: string }[];
-  value: T;
-  onChange: (id: T) => void;
-}) {
-  return (
-    <div className="hlb-row" role="group" aria-label={label}>
-      <span className="hlb-row-label">{label}</span>
-      <div className="hlb-row-options">
-        {options.map((o) => (
-          <button
-            key={o.id}
-            className={value === o.id ? 'hlb-choice hlb-choice-active' : 'hlb-choice'}
-            aria-pressed={value === o.id}
-            onClick={() => onChange(o.id)}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 export default function HeadlessBuilder() {
   const [toolIdx, setToolIdx] = useSyncedToolIndex(hlbTools);
