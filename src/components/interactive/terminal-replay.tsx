@@ -191,13 +191,9 @@ export default function TerminalReplay({ script }: { script: TrScript }) {
   const [pinned, setPinned] = useState<number | null>(null);
 
   const termRef = useRef<HTMLDivElement>(null);
-  const blocksRef = useRef<HTMLUListElement>(null);
-  // Roving-tabindex pointers: which inspectable line / block currently holds
-  // the group's single Tab stop. null before inspect mode begins.
-  const [roveLine, setRoveLine] = useState<number | null>(null);
-  const [roveBlock, setRoveBlock] = useState<number | null>(null);
-  const lineRefs = useRef(new Map<number, HTMLDivElement>());
-  const blockRefs = useRef(new Map<number, HTMLLIElement>());
+  // Each group contributes a single Tab stop, moved by arrow keys.
+  const [roveLine, setRoveLine] = useState(0);
+  const [roveBlock, setRoveBlock] = useState(0);
   // Move focus after a user action, never on initial autoplay.
   const focusResult = useRef(false);
   const resultRef = useRef<HTMLDivElement>(null);
@@ -298,150 +294,80 @@ export default function TerminalReplay({ script }: { script: TrScript }) {
     setPinned(null);
   };
 
-  // Indices (into `lines`) of the transcript lines that are inspectable right
-  // now - the roving group's members.
-  const activeLineIdx = canInspect
-    ? lines.reduce<number[]>((acc, { beat }, i) => {
-        if (inspectable.has(beat)) acc.push(i);
-        return acc;
-      }, [])
-    : [];
+  // A branch can change which transcript lines have corresponding blocks.
+  const lineStop = lines[roveLine] && inspectable.has(lines[roveLine].beat)
+    ? roveLine
+    : lines.findIndex(({ beat }) => inspectable.has(beat));
+  const blockStop = roveBlock < blocks.length ? roveBlock : 0;
 
-  // Effective roving stop, guarded so a stale index never leaves the group
-  // untabbable. Falls back to the first member.
-  const roveLineIdx =
-    roveLine !== null && activeLineIdx.includes(roveLine)
-      ? roveLine
-      : activeLineIdx[0] ?? null;
-  const roveBlockIdx =
-    roveBlock !== null && roveBlock < blocks.length
-      ? roveBlock
-      : blocks.length
-        ? 0
-        : null;
+  const inspectProps = (kind: 'line' | 'block', index: number, beat: number) => {
+    const isBlock = kind === 'block';
+    const pin = () => {
+      setPinned((p) => (p === beat ? null : beat));
+      // Bring the source lines into view on stacked mobile layouts.
+      if (isBlock) {
+        termRef.current
+          ?.querySelector(`[data-beat="${beat}"]`)
+          ?.scrollIntoView({ block: 'nearest' });
+      }
+    };
 
-  const togglePin = (beat: number) => setPinned((p) => (p === beat ? null : beat));
-
-  // Shared roving-tabindex keyboard model for a composite group. Arrows/Home/
-  // End move the single Tab stop between members; Enter/Space pin; Escape
-  // unpins and drops focus back to the group container so the next Tab leaves.
-  const roveKey = (
-    e: React.KeyboardEvent,
-    members: number[],
-    pos: number,
-    move: (target: number) => void,
-    onPin: () => void,
-    group: HTMLElement | null,
-  ) => {
-    switch (e.key) {
-      case 'ArrowDown':
-      case 'ArrowRight':
-        e.preventDefault();
-        move(members[Math.min(pos + 1, members.length - 1)]);
-        break;
-      case 'ArrowUp':
-      case 'ArrowLeft':
-        e.preventDefault();
-        move(members[Math.max(pos - 1, 0)]);
-        break;
-      case 'Home':
-        e.preventDefault();
-        move(members[0]);
-        break;
-      case 'End':
-        e.preventDefault();
-        move(members[members.length - 1]);
-        break;
-      case 'Enter':
-      case ' ':
-        e.preventDefault();
-        onPin();
-        break;
-      case 'Escape':
-        e.preventDefault();
-        clearInspect();
-        group?.focus();
-        break;
-    }
-  };
-
-  const focusLine = (idx: number) => {
-    setRoveLine(idx);
-    lineRefs.current.get(idx)?.focus();
-  };
-  const focusBlock = (idx: number) => {
-    setRoveBlock(idx);
-    blockRefs.current.get(idx)?.focus();
-  };
-
-  // Props shared by mouse + keyboard for an inspectable transcript line.
-  const lineProps = (idx: number, beat: number, active: boolean) =>
-    active
-      ? {
-          ref: (el: HTMLDivElement | null) => {
-            if (el) lineRefs.current.set(idx, el);
-            else lineRefs.current.delete(idx);
-          },
-          role: 'button' as const,
-          tabIndex: idx === roveLineIdx ? 0 : -1,
-          'aria-pressed': pinned === beat,
-          onMouseEnter: () => setHovered(beat),
-          onMouseLeave: () => setHovered(null),
-          onFocus: () => setHovered(beat),
-          onBlur: () => setHovered(null),
-          onClick: () => togglePin(beat),
-          onKeyDown: (e: React.KeyboardEvent) =>
-            roveKey(
-              e,
-              activeLineIdx,
-              activeLineIdx.indexOf(idx),
-              focusLine,
-              () => togglePin(beat),
-              termRef.current,
-            ),
+    return {
+      role: 'button' as const,
+      tabIndex: index === (isBlock ? blockStop : lineStop) ? 0 : -1,
+      'aria-pressed': pinned === beat,
+      onMouseEnter: () => setHovered(beat),
+      onMouseLeave: () => setHovered(null),
+      onFocus: () => setHovered(beat),
+      onBlur: () => setHovered(null),
+      onClick: pin,
+      onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => {
+        const group = event.currentTarget.parentElement!;
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          clearInspect();
+          group.focus();
+          return;
         }
-      : {};
-
-  // Props shared by mouse + keyboard for an inspectable state block.
-  const blockProps = (idx: number, beat: number, active: boolean) =>
-    active
-      ? {
-          ref: (el: HTMLLIElement | null) => {
-            if (el) blockRefs.current.set(idx, el);
-            else blockRefs.current.delete(idx);
-          },
-          role: 'button' as const,
-          tabIndex: idx === roveBlockIdx ? 0 : -1,
-          'aria-pressed': pinned === beat,
-          onMouseEnter: () => setHovered(beat),
-          onMouseLeave: () => setHovered(null),
-          onFocus: () => setHovered(beat),
-          onBlur: () => setHovered(null),
-          onClick: () => {
-            togglePin(beat);
-            revealLines(beat);
-          },
-          onKeyDown: (e: React.KeyboardEvent) =>
-            roveKey(
-              e,
-              blocks.map((_, i) => i),
-              idx,
-              focusBlock,
-              () => {
-                togglePin(beat);
-                revealLines(beat);
-              },
-              blocksRef.current,
-            ),
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          pin();
+          return;
         }
-      : {};
 
-  // Tapping a block also brings its lines into view - the stacked mobile
-  // layout can't rely on side-by-side glancing.
-  const revealLines = (beat: number) => {
-    termRef.current
-      ?.querySelector(`[data-beat="${beat}"]`)
-      ?.scrollIntoView({ block: 'nearest' });
+        // Read group membership only on navigation. Plain transcript lines
+        // and the trailing caret have no button role and must be skipped.
+        const siblings = Array.from(group.children);
+        const items = siblings.filter(
+          (item): item is HTMLElement => item.getAttribute('role') === 'button',
+        );
+        const pos = items.indexOf(event.currentTarget);
+        let next: number;
+        switch (event.key) {
+          case 'ArrowRight':
+          case 'ArrowDown':
+            next = Math.min(pos + 1, items.length - 1);
+            break;
+          case 'ArrowLeft':
+          case 'ArrowUp':
+            next = Math.max(pos - 1, 0);
+            break;
+          case 'Home':
+            next = 0;
+            break;
+          case 'End':
+            next = items.length - 1;
+            break;
+          default:
+            return;
+        }
+        event.preventDefault();
+        const target = items[next];
+        const setStop = isBlock ? setRoveBlock : setRoveLine;
+        setStop(siblings.indexOf(target));
+        target.focus();
+      },
+    };
   };
 
   const inspectClass = (beat: number, base: string) => {
@@ -574,7 +500,7 @@ export default function TerminalReplay({ script }: { script: TrScript }) {
                     beat,
                     `tr-line tr-line--${line.kind}${active ? ' tr-line--link' : ''}`,
                   )}
-                  {...lineProps(i, beat, active)}
+                  {...(active ? inspectProps('line', i, beat) : {})}
                 >
                   {LINE_PREFIX[line.kind]}
                   {event === current && typing ? (
@@ -604,7 +530,6 @@ export default function TerminalReplay({ script }: { script: TrScript }) {
           {!meterTop && meterEl}
           <ul
             className="tr-blocks"
-            ref={blocksRef}
             tabIndex={canInspect ? -1 : undefined}
             role={canInspect ? 'group' : undefined}
             aria-label={
@@ -623,7 +548,7 @@ export default function TerminalReplay({ script }: { script: TrScript }) {
                     b.beat,
                     `tr-block${active ? ' tr-block--link' : ''}`,
                   )}
-                  {...blockProps(bi, b.beat, active)}
+                  {...(active ? inspectProps('block', bi, b.beat) : {})}
                 >
                   <span className={`tr-dot ${dot.cls}`} style={dot.style} aria-hidden="true" />
                   <span className="tr-block-label">{b.label}</span>
