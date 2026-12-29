@@ -49,19 +49,19 @@ Custom Astro components in `src/components/`:
 - `Header.astro`, `Footer.astro` - Homepage navigation
 - `BlogHeader.astro`, `BlogLayout.astro`, `RelatedPosts.astro` - Blog chrome;
   the post page itself is `src/layouts/BlogPostLayout.astro`
-- `SiteThemeToggle.astro` - Light/dark toggle for the custom routes (homepage,
-  blog). Starlight routes use the `ThemeSelect` override. Both write the same
-  `starlight-theme` localStorage key, so the choice carries across surfaces.
+- `ThemeInit.astro` and `SiteThemeToggle.astro` - Shared pre-paint theme
+  selection and toggle on the homepage, blog and Starlight routes. The
+  `starlight-theme` localStorage key persists the choice.
 - `FeatureCard.astro` - Homepage content cards
 - `TerminalBlock.astro`, `AgentCallout.astro` - Terminal display and callout
   components documented in `docs/BLOG_AUTHORING_GUIDE.md`; no current page
   imports them
-- `Head.astro` - Shared head for custom pages. Resolves the stored or OS theme
+- `Head.astro` - Shared head for custom pages. Includes the stored or OS theme
   before paint and defines the custom-route tokens (`--page-bg`, `--accent`,
   `--text-*`, `--border-*`, `--surface-bg*`) for light and dark. Custom pages
   style themselves with these tokens; do not add fixed hex colors to them.
 - `StarlightPageTitle.astro`, `Sidebar.astro`,
-  `ThemeSelect.astro` - Starlight component overrides (see `astro.config.mjs`)
+  `ThemeInit.astro`, `SiteThemeToggle.astro` - Starlight component overrides (see `astro.config.mjs`)
 
 ### Starlight Configuration
 
@@ -87,9 +87,8 @@ One warm palette with an oxblood accent, light and dark, on every surface:
   light (`:root`) and dark (`[data-theme='dark']`). Applied through
   `customCss` in `astro.config.mjs`.
 - `src/components/Head.astro` sets the equivalent tokens for the custom routes.
-  `src/styles/blog-post.css` and `src/styles/widget-standalone.css` carry
-  copies of the same values. When a value changes in theme.css, change it in
-  all three.
+  `src/styles/blog-post.css` inherits the shared palette and adds article
+  tokens. Keep widget tokens in sync with `src/styles/widget-standalone.css`.
 - Light: paper `#fcfbf7`, ink `#17160f`, accent `#9c2f27`. Dark: page
   `#191a1f`, ink `#ece7dd`, accent `#d68a72`.
 - Purple (`#7c69f7`) is retired from the UI. It survives only as the agent

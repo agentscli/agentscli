@@ -33,7 +33,8 @@ export default defineConfig({
 			// Search titles: frontmatter `seoTitle`, or the tool name on course pages.
 			routeMiddleware: './src/lib/seo-title-middleware.ts',
 			components: {
-				ThemeSelect: './src/components/ThemeSelect.astro',
+				ThemeProvider: './src/components/ThemeInit.astro',
+				ThemeSelect: './src/components/SiteThemeToggle.astro',
 				// Custom Sidebar override. It wins over starlight-sidebar-topics'
 				// own Sidebar override (the plugin merges user components last) and
 				// swaps the flat topic switcher for one that nests the course
