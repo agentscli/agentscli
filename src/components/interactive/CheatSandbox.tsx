@@ -1,5 +1,5 @@
 import React, {
-  useCallback,
+  memo,
   useEffect,
   useMemo,
   useRef,
@@ -58,6 +58,33 @@ const SEED_NOTE =
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+// Typing in the prompt leaves the transcript untouched, even after a long session.
+const Transcript = memo(function Transcript({ lines, busy }: { lines: SandLine[]; busy: boolean }) {
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [lines, busy]);
+
+  return (
+    <div className="csb-body" ref={bodyRef} tabIndex={0} role="log" aria-label="Simulated Claude Code transcript">
+      {lines.map((l) => (
+        <p key={l.id} className={`csb-line csb-line--${l.kind}`}>
+          {l.text}
+          {busy && l.id === lines[lines.length - 1]?.id && l.kind === 'agent' && (
+            <span className="csb-caret" aria-hidden="true" />
+          )}
+        </p>
+      ))}
+      {!busy && lines.length > 0 && (
+        <p className="csb-line csb-line--agent" aria-hidden="true">
+          <span className="csb-caret" />
+        </p>
+      )}
+    </div>
+  );
+});
+
 export default function CheatSandbox() {
   const rootClasses = widgetFrame('csb-root');
 
@@ -88,28 +115,13 @@ export default function CheatSandbox() {
   const checkpoints = useRef<Checkpoint[]>([
     { label: 'session start', lines: [], convoK: SEED_CONVERSATION_K, summaryK: 0 },
   ]);
-  const bodyRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    setReduced(mq.matches);
-    const onChange = (e: MediaQueryListEvent) => setReduced(e.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-
-  const pushLine = useCallback((kind: SandLineKind, text: string): number => {
+  const pushLine = (kind: SandLineKind, text: string) => {
     const id = nextId.current++;
     setLines((ls) => [...ls, { id, kind, text }]);
     return id;
-  }, []);
-
-  useEffect(() => {
-    const el = bodyRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [lines, busy]);
+  };
 
   const reset = () => {
     runToken.current++;
@@ -144,11 +156,11 @@ export default function CheatSandbox() {
   const checkpoint = (label: string) => {
     checkpoints.current = [
       ...checkpoints.current.slice(-11),
-      { label, lines: [...lines], convoK, summaryK },
+      { label, lines, convoK, summaryK },
     ];
   };
 
-  const typeAgentText = async (text: string, token: number) => {
+  const typeAgentText = async (text: string, token: number, reduced: boolean) => {
     if (reduced || !text) {
       if (text) pushLine('agent', text);
       return;
@@ -166,6 +178,7 @@ export default function CheatSandbox() {
 
   const runAgent = async (tool: string[], text: string, costK: number, source: string) => {
     const token = ++runToken.current;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     setBusy(true);
     for (const t of tool) {
       if (runToken.current !== token) return;
@@ -173,7 +186,7 @@ export default function CheatSandbox() {
       if (runToken.current !== token) return;
       pushLine('tool', t);
     }
-    await typeAgentText(text, token);
+    await typeAgentText(text, token, reduced);
     if (runToken.current !== token) return;
     setConvoK((k) => k + costK);
     setNote(
@@ -420,10 +433,7 @@ export default function CheatSandbox() {
   useEffect(() => setPaletteIndex(0), [slashQuery]);
 
   const fileMatch = input.match(/@([a-zA-Z0-9._/-]*)$/);
-  const fileItems = useMemo(
-    () => (fileMatch ? FILES.filter((f) => f.includes(fileMatch[1])) : []),
-    [input],
-  );
+  const fileItems = fileMatch ? FILES.filter((f) => f.includes(fileMatch[1])) : [];
 
   const cycleMode = () => {
     setMode((m) => MODES[(MODES.indexOf(m) + 1) % MODES.length]);
@@ -537,7 +547,7 @@ export default function CheatSandbox() {
   // ------------------------------------------------------------ panel
 
   const blocks = [
-    ...BASE_BLOCKS.map((b) => ({ ...b })),
+    ...BASE_BLOCKS,
     ...(summaryK > 0 ? [{ id: 'summary', slot: 'f' as const, label: 'Compacted summary', value: summaryK }] : []),
     ...(convoK > 0 ? [{ id: 'convo', slot: 'c' as const, label: 'Conversation', value: convoK }] : []),
   ];
@@ -564,21 +574,7 @@ export default function CheatSandbox() {
             <span className="csb-term-title">claude · {sessionName} - simulated</span>
           </div>
 
-          <div className="csb-body" ref={bodyRef} tabIndex={0} role="log" aria-label="Simulated Claude Code transcript">
-            {lines.map((l) => (
-              <p key={l.id} className={`csb-line csb-line--${l.kind}`}>
-                {l.text}
-                {busy && l.id === lines[lines.length - 1]?.id && l.kind === 'agent' && (
-                  <span className="csb-caret" aria-hidden="true" />
-                )}
-              </p>
-            ))}
-            {!busy && lines.length > 0 && (
-              <p className="csb-line csb-line--agent" aria-hidden="true">
-                <span className="csb-caret" />
-              </p>
-            )}
-          </div>
+          <Transcript lines={lines} busy={busy} />
 
           <div className="csb-inputrow">
             {(slashOpen && paletteItems.length > 0) && (
