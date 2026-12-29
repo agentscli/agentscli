@@ -1,98 +1,51 @@
 ---
 // Individual Blog Post Page - Custom Figma Design
-import { getCollection, render, type CollectionEntry } from 'astro:content';
+import { render } from 'astro:content';
 import BlogPostLayout from '../../layouts/BlogPostLayout.astro';
 import RelatedPosts from '../../components/RelatedPosts.astro';
 import { getHero } from '../../lib/cover';
-import { isPublishedPost, getBlogPosts } from '../../lib/blog';
+import { getAuthor, getBlogPosts, type BlogPost } from '../../lib/blog';
 
-// Generate paths for all published blog posts (dated, not draft)
 export async function getStaticPaths() {
-  const blogPosts = (await getCollection('blog')).filter(isPublishedPost);
-
-  return blogPosts.map(post => {
-    // Extract slug from the post id (e.g., "blog/my-post" -> "my-post")
-    const slug = post.id.replace('blog/', '');
-
-    return {
-      params: { slug },
-      props: { post },
-    };
-  });
+  const allPosts = await getBlogPosts();
+  return allPosts.map(post => ({
+    params: { slug: post.id.replace('blog/', '') },
+    props: { post, allPosts },
+  }));
 }
 
 interface Props {
-  post: CollectionEntry<'blog'>;
+  post: BlogPost;
+  allPosts: BlogPost[];
 }
 
-const { post }: Props = Astro.props;
+const { post, allPosts } = Astro.props;
 const { Content } = await render(post);
-const data = post.data as any;
-
-// Author mapping
-const authorMap: Record<string, { name: string; title: string }> = {
-  sourabh: { name: 'Sourabh Kushwah', title: 'Software Engineer' },
-  sanjay: { name: 'Sanjay Kushwah', title: 'Software Engineer' },
-};
-
-// Get author info
-function getAuthor() {
-  if (data.authors) {
-    if (typeof data.authors === 'string') {
-      return authorMap[data.authors] || { name: data.authors, title: '' };
-    }
-    if (typeof data.authors === 'object' && data.authors.name) {
-      return { name: data.authors.name, title: data.authors.title || '' };
-    }
-  }
-  return { name: 'Unknown', title: '' };
-}
-
-const author = getAuthor();
-
-// Calculate read time
-function calculateReadTime(wordCount: number): string {
-  const minutes = Math.ceil(wordCount / 200);
-  return `${minutes} min read`;
-}
-
-// Format date
-function formatDate(date: Date): string {
-  return date.toISOString().split('T')[0];
-}
-
-// Get word count from remark plugin frontmatter if available
-const wordCount = (data as any).wordCount || 500;
-const readTime = calculateReadTime(wordCount);
-const formattedDate = formatDate(new Date(data.date));
+const { data } = post;
+const author = getAuthor(data.authors);
+const readTime = `${Math.ceil((data.wordCount || 500) / 200)} min read`;
+const formattedDate = data.date.toISOString().split('T')[0];
 const heroImage = getHero(post.id);
 
-// Related posts: rank by shared tags, tiebreak on recency; pad with recent
-// posts when tag overlap yields fewer than 3.
-const allPosts = await getBlogPosts();
-const myTags: string[] = data.tags || [];
+// The stable score sort preserves newest-first order within each score.
+const myTags = data.tags ?? [];
 const related = allPosts
   .filter(p => p.id !== post.id)
   .map(p => {
-    const tags: string[] = (p.data as any).tags || [];
+    const tags = p.data.tags ?? [];
     const shared = tags.filter(t => myTags.includes(t));
     return { post: p, score: shared.length, sharedTag: shared[0] };
   })
-  .sort(
-    (a, b) =>
-      b.score - a.score ||
-      new Date((b.post.data as any).date).valueOf() -
-        new Date((a.post.data as any).date).valueOf()
-  )
+  .sort((a, b) => b.score - a.score)
   .slice(0, 3)
   .map(({ post: p, sharedTag }) => {
-    const d = p.data as any;
+    const d = p.data;
     return {
       href: `/blog/${p.id.replace('blog/', '')}/`,
       title: d.seoTitle || d.title,
       description: d.description || d.excerpt,
-      tag: sharedTag || (d.tags || [])[0],
-      date: String(d.date),
+      tag: sharedTag || d.tags?.[0],
+      date: d.date,
       hero: getHero(p.id),
     };
   });
