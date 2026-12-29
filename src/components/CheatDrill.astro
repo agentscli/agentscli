@@ -68,20 +68,22 @@ const items = sheet.categories
   </p>
 
   <div class="cdr-drill" hidden>
-    <p class="cdr-prompt"></p>
-    <div class="cdr-row">
-      <input
-        type="text"
-        class="cdr-input"
-        autocomplete="off"
-        autocapitalize="off"
-        spellcheck="false"
-        aria-label={`Type the ${sheet.label} command`}
-      />
-      <button type="button" class="cdr-go">Check</button>
-    </div>
-    <p class="cdr-feedback" aria-live="polite"></p>
-    <p class="cdr-progress" role="status"></p>
+    <form>
+      <p class="cdr-prompt"></p>
+      <div class="cdr-row">
+        <input
+          type="text"
+          class="cdr-input"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          aria-label={`Type the ${sheet.label} command`}
+        />
+        <button type="submit" class="cdr-go">Check</button>
+      </div>
+      <p class="cdr-feedback" aria-live="polite"></p>
+      <p class="cdr-progress" role="status"></p>
+    </form>
     <div class="cdr-done" hidden>
       <p class="cdr-score"></p>
       <button type="button" class="cdr-restart">Restart</button>
@@ -279,113 +281,88 @@ const items = sheet.categories
     .cdr-drill { display: none; }
   }
 </style>
-<script is:inline>
-  // Progressive enhancement: turn the static answer key into a typing drill.
-  // With JavaScript off, the <details> answer key below is the complete
-  // experience - nothing here is required to read or use the page.
-  // Note: do not locate the root via document.currentScript - Astro hoists
-  // component scripts out of the component when rendered through MDX. The
-  // data payload (a non-executing JSON script) stays inside the root, so the
-  // root is found by class instead. Works for one drill or several.
-  (function () {
-    var norm = function (s) { return String(s).trim().replace(/\s+/g, ' ').toLowerCase(); };
+<script>
+  const normalize = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
 
-    function wire(root) {
-    // Items are read from the server-rendered answer key - the one source
-    // of truth that is guaranteed to live inside this root (Astro hoists
-    // component <script> tags out of the component when rendered via MDX).
-    var items = Array.prototype.map.call(root.querySelectorAll('.cdr-key-list li'), function (li) {
-      var q = li.querySelector('.cdr-key-q');
-      var a = li.querySelector('.cdr-key-a');
-      return q && a ? { q: q.textContent, a: a.textContent } : null;
-    }).filter(Boolean);
-    if (!items.length) return;
+  // Astro runs this module once. Each drill uses its own static answer key.
+  for (const root of document.querySelectorAll('.cdr')) {
+    const items = Array.from(root.querySelectorAll('.cdr-key-list li'), (li) => ({
+      question: li.querySelector('.cdr-key-q')!.textContent!,
+      answer: li.querySelector('.cdr-key-a')!.textContent!,
+    }));
+    if (!items.length) continue;
 
-    var panel = root.querySelector('.cdr-drill');
-    var prompt = root.querySelector('.cdr-prompt');
-    var input = root.querySelector('.cdr-input');
-    var go = root.querySelector('.cdr-go');
-    var feedback = root.querySelector('.cdr-feedback');
-    var progress = root.querySelector('.cdr-progress');
-    var done = root.querySelector('.cdr-done');
-    var score = root.querySelector('.cdr-score');
-    var restart = root.querySelector('.cdr-restart');
-    if (!panel || !input || !go) return;
+    const panel = root.querySelector<HTMLElement>('.cdr-drill')!;
+    const form = panel.querySelector('form')!;
+    const input = form.querySelector('input')!;
+    const prompt = form.querySelector('.cdr-prompt')!;
+    const go = form.querySelector('.cdr-go')!;
+    const feedback = form.querySelector('.cdr-feedback')!;
+    const progress = form.querySelector('.cdr-progress')!;
+    const done = panel.querySelector<HTMLElement>('.cdr-done')!;
+    const score = done.querySelector('.cdr-score')!;
+    const restart = done.querySelector('button')!;
+    let round = 0;
+    let hits = 0;
+    let checked = false;
 
-    var i = 0, hit = 0, checked = false, over = false, booted = false;
-
-    function render() {
-      prompt.textContent = items[i].q;
-      input.value = '';
+    function showRound() {
       checked = false;
+      prompt.textContent = items[round].question;
+      input.value = '';
       go.textContent = 'Check';
-      feedback.innerHTML = '';
-      progress.textContent = (i + 1) + ' / ' + items.length;
-      done.hidden = true;
-      input.disabled = false;
-      go.disabled = false;
-      // Only steal focus once the reader has interacted - never pop a mobile
-      // keyboard on page load.
-      if (booted) input.focus({ preventScroll: true });
+      feedback.replaceChildren();
+      progress.textContent = `${round + 1} / ${items.length}`;
     }
 
-    function advance() {
-      i++;
-      if (i >= items.length) {
-        over = true;
-        panel.querySelectorAll('.cdr-row, .cdr-feedback, .cdr-progress').forEach(function (n) { n.hidden = true; });
-        prompt.textContent = '';
-        score.textContent = hit + ' / ' + items.length + ' first-try correct' +
-          (hit === items.length ? ' - clean sweep.' : '. The rest are in the answer key and the tables below.');
-        done.hidden = false;
+    function reveal() {
+      checked = true;
+      go.textContent = round === items.length - 1 ? 'Finish' : 'Next';
+      const { answer } = items[round];
+      const correct = normalize(input.value) === normalize(answer);
+      const message = document.createElement('span');
+      message.className = correct ? 'cdr-ok' : 'cdr-no';
+      message.textContent = correct ? 'Correct.' : 'Expected:';
+      feedback.replaceChildren(message);
+      if (correct) {
+        hits++;
       } else {
-        render();
+        const code = document.createElement('code');
+        code.textContent = answer;
+        feedback.append(' ', code);
       }
     }
 
-    function check() {
-      if (over) return;
-      if (checked) { advance(); return; }
-      var a = norm(input.value);
-      if (!a) return;
-      checked = true;
-      go.textContent = i === items.length - 1 ? 'Finish' : 'Next';
-      if (a === norm(items[i].a)) {
-        hit++;
-        feedback.innerHTML = '<span class="cdr-ok">Correct.</span>';
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (!checked) {
+        if (!input.value.trim()) return;
+        reveal();
+      } else if (++round < items.length) {
+        showRound();
       } else {
-        feedback.innerHTML = '<span class="cdr-no">Expected:</span> <code></code>';
-        feedback.querySelector('code').textContent = items[i].a;
+        form.hidden = true;
+        score.textContent = `${hits} / ${items.length} first-try correct` +
+          (hits === items.length ? ' - clean sweep.' : '. The rest are in the answer key and the tables below.');
+        done.hidden = false;
+        restart.focus({ preventScroll: true });
+        return;
       }
       input.focus({ preventScroll: true });
-    }
-
-    go.addEventListener('click', check);
-    input.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') { e.preventDefault(); check(); }
-      else if (e.key === 'Escape' && !checked && input.value === '') {
-        // Esc on an empty, unchecked round reveals the answer and moves on.
-        checked = true;
-        feedback.innerHTML = '<span class="cdr-no">Expected:</span> <code></code>';
-        feedback.querySelector('code').textContent = items[i].a;
-        go.textContent = i === items.length - 1 ? 'Finish' : 'Next';
-      }
     });
-    go.addEventListener('click', function () { booted = true; });
-    input.addEventListener('focus', function () { booted = true; });
-    restart.addEventListener('click', function () {
-      i = 0; hit = 0; checked = false; over = false; booted = true;
-      panel.querySelectorAll('.cdr-row, .cdr-feedback, .cdr-progress').forEach(function (n) { n.hidden = false; });
+
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !checked && !input.value) reveal();
+    });
+    restart.addEventListener('click', () => {
+      round = hits = 0;
       done.hidden = true;
-      render();
+      form.hidden = false;
+      showRound();
+      input.focus({ preventScroll: true });
     });
 
+    showRound();
     panel.hidden = false;
-    render();
-    }
-
-    function boot() { document.querySelectorAll('.cdr').forEach(wire); }
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
-    else boot();
-  })();
+  }
 </script>
