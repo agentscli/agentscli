@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 const STORAGE_KEY = 'starlight-synced-tabs__tool';
 export const TOOL_PREFERENCE_EVENT = 'agentscli:tool-preference';
@@ -15,9 +15,7 @@ function findToolIndex(options: readonly ToolOption[], value: string | null) {
   if (!value) return -1;
   const target = normalize(value);
   return options.findIndex((option) =>
-    [option.id, option.slug, option.label]
-      .filter((candidate): candidate is string => Boolean(candidate))
-      .some((candidate) => normalize(candidate) === target)
+    [option.id, option.slug, option.label].some((value) => value && normalize(value) === target)
   );
 }
 
@@ -25,28 +23,16 @@ function findToolIndex(options: readonly ToolOption[], value: string | null) {
  * Keeps a widget's tool selector aligned with Starlight's synced ToolTabs.
  *
  * Starlight persists a tab label in localStorage, but same-document storage
- * writes do not emit a `storage` event. The custom event covers widget changes;
- * a MutationObserver covers changes made in Starlight's own tab element.
+ * writes do not emit a `storage` event. ToolTabs.astro and widgets share a
+ * custom event for same-page changes.
  */
 export function useSyncedToolIndex(
   options: readonly ToolOption[],
   explicitInitial?: string
 ) {
-  const fallbackIndex = useMemo(() => {
-    const explicitIndex = findToolIndex(options, explicitInitial ?? null);
-    return explicitIndex >= 0 ? explicitIndex : 0;
-  }, [explicitInitial, options]);
-  const [index, setIndex] = useState(fallbackIndex);
-
-  useEffect(() => {
-    if (explicitInitial) return;
-    try {
-      const storedIndex = findToolIndex(options, localStorage.getItem(STORAGE_KEY));
-      if (storedIndex >= 0) setIndex(storedIndex);
-    } catch {
-      // Storage can be unavailable in hardened/private browser contexts.
-    }
-  }, [explicitInitial, options]);
+  const [index, setIndex] = useState(() =>
+    Math.max(0, findToolIndex(options, explicitInitial ?? null))
+  );
 
   useEffect(() => {
     const applyPreference = (value: string | null) => {
@@ -60,30 +46,21 @@ export function useSyncedToolIndex(
     const onStorage = (event: StorageEvent) => {
       if (event.key === STORAGE_KEY) applyPreference(event.newValue);
     };
-    const syncFromTabs = () => {
-      const selected = document.querySelector<HTMLElement>(
-        'starlight-tabs[data-sync-key="tool"] [role="tab"][aria-selected="true"]'
-      );
-      if (selected?.textContent) applyPreference(selected.textContent.trim());
-    };
+    if (!explicitInitial) {
+      try {
+        applyPreference(localStorage.getItem(STORAGE_KEY));
+      } catch {
+        // Storage can be unavailable in hardened/private browser contexts.
+      }
+    }
 
     window.addEventListener(TOOL_PREFERENCE_EVENT, onPreference);
     window.addEventListener('storage', onStorage);
-    const observer = new MutationObserver(syncFromTabs);
-    for (const tabs of document.querySelectorAll('starlight-tabs[data-sync-key="tool"]')) {
-      observer.observe(tabs, {
-        subtree: true,
-        attributes: true,
-        attributeFilter: ['aria-selected'],
-      });
-    }
-
     return () => {
       window.removeEventListener(TOOL_PREFERENCE_EVENT, onPreference);
       window.removeEventListener('storage', onStorage);
-      observer.disconnect();
     };
-  }, [options]);
+  }, [options, explicitInitial]);
 
   const selectIndex = useCallback((nextIndex: number) => {
     const option = options[nextIndex];
