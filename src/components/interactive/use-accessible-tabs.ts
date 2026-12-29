@@ -1,4 +1,4 @@
-import { useId, useRef } from 'react';
+import { useId } from 'react';
 import type { KeyboardEvent } from 'react';
 import './accessible-tabs.css';
 
@@ -15,13 +15,7 @@ export function useAccessibleTabs(
   onSelect: (index: number) => void
 ) {
   const id = useId().replace(/:/g, '');
-  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const panelId = `accessible-tabs-${id}-panel`;
-
-  const focusTab = (index: number) => {
-    onSelect(index);
-    requestAnimationFrame(() => tabRefs.current[index]?.focus());
-  };
 
   const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     let next: number | null = null;
@@ -37,7 +31,9 @@ export function useAccessibleTabs(
 
     if (next !== null) {
       event.preventDefault();
-      focusTab(next);
+      onSelect(next);
+      event.currentTarget.closest('[role="tablist"]')
+        ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
     }
   };
 
@@ -49,9 +45,7 @@ export function useAccessibleTabs(
       'aria-selected': selectedIndex === index,
       'aria-controls': panelId,
       tabIndex: selectedIndex === index ? 0 : -1,
-      ref: (element: HTMLButtonElement | null) => {
-        tabRefs.current[index] = element;
-      },
+      onClick: () => onSelect(index),
       onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) =>
         onTabKeyDown(event, index),
     }),
