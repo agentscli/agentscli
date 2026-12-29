@@ -160,9 +160,13 @@ export default function KeymapExplorer() {
 
   const tool = KM_TOOLS[toolIdx];
 
-  const keyboards = useMemo(() => KM_TOOLS.map((t) => indexKeyboard(t, mac)), [mac]);
+  // Delay the other seven indexes until the reader compares a chord.
+  const keyboards = useMemo(() => KM_TOOLS.map((t) => {
+    let index: ReturnType<typeof indexKeyboard>;
+    return () => index ??= indexKeyboard(t, mac);
+  }), [mac]);
   const modifier = modifierId(mods);
-  const { everBound, byModifiers } = keyboards[toolIdx];
+  const { everBound, byModifiers } = keyboards[toolIdx]();
   const byKey = byModifiers[modifier];
 
   const modString =
@@ -224,7 +228,8 @@ export default function KeymapExplorer() {
 
   const selected = sel && byKey.get(sel);
   const elsewhere = mode === 'keyboard' && sel && selected
-    ? keyboards.flatMap(({ tool: other, byModifiers }) => {
+    ? keyboards.flatMap((getKeyboard) => {
+        const { tool: other, byModifiers } = getKeyboard();
         const hits = byModifiers[modifier].get(sel);
         return other !== tool && hits ? [{ tool: other, bindings: hits.slice(0, 2) }] : [];
       })
