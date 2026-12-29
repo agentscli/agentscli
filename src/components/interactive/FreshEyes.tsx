@@ -1,4 +1,5 @@
-import React, { useId, useRef, useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
+import { useAccessibleTabs } from './use-accessible-tabs';
 import {
   FE_CLOSING,
   FE_EMPTY,
@@ -23,80 +24,55 @@ const plain = (s: string) => s.replace(/`/g, '');
 
 const isFile = (row: { kind: string }): row is FeFileRow => row.kind === 'file';
 
-const EMPTY_OPENED: Record<FeStructureId, string[]> = { layer: [], domain: [] };
-const EMPTY_VERDICTS: Record<FeStructureId, number | null> = {
-  layer: null,
-  domain: null,
-};
+const EMPTY_OPENED: Record<FeStructureId, FeFileRow[]> = { layer: [], domain: [] };
+
+// Keep the score at the moment the last piece landed, even after more opens.
+function solvedAt(files: FeFileRow[], needed: number) {
+  let found = 0;
+  const index = files.findIndex((f) => f.piece && ++found === needed);
+  return index < 0 ? null : index + 1;
+}
 
 export default function FreshEyes() {
-  const uid = useId();
-  const [tab, setTab] = useState<FeStructureId>('layer');
-  const [opened, setOpened] = useState<Record<FeStructureId, string[]>>(EMPTY_OPENED);
-  // Opens count at the moment the last piece landed, per structure.
-  const [verdictOpens, setVerdictOpens] =
-    useState<Record<FeStructureId, number | null>>(EMPTY_VERDICTS);
+  const [tabIdx, setTabIdx] = useState(0);
+  const [opened, setOpened] = useState(EMPTY_OPENED);
   const [announce, setAnnounce] = useState('');
-  // Roving Tab stop within the active tree (index into its file rows).
   const [rove, setRove] = useState(0);
-  const rowRefs = useRef(new Map<string, HTMLButtonElement>());
-  const tabRefs = useRef(new Map<FeStructureId, HTMLButtonElement>());
+  const tabs = useAccessibleTabs(feStructures.length, tabIdx, (index) => {
+    setTabIdx(index);
+    setRove(0);
+  });
 
-  const structure = feStructures.find((s) => s.id === tab)!;
-  const other = feStructures.find((s) => s.id !== tab)!;
+  const structure = feStructures[tabIdx];
+  const tab = structure.id;
   const files = structure.rows.filter(isFile);
-  const openedIds = opened[tab];
-  const opens = openedIds.length;
-  const piecesFound = openedIds.filter(
-    (id) => files.find((f) => f.id === id)?.piece
-  ).length;
-  const verdict = verdictOpens[tab];
+  const openedFiles = opened[tab];
+  const opens = openedFiles.length;
+  const piecesFound = openedFiles.filter((file) => file.piece).length;
+  const verdicts = feStructures.map((s) => solvedAt(opened[s.id], s.piecesNeeded));
+  const verdict = verdicts[tabIdx];
   const verdictIsPass = (s: (typeof feStructures)[number], v: number) =>
     v <= FE_PASS_THRESHOLD && s.verdictPass !== null;
 
   const roveIdx = Math.min(rove, files.length - 1);
-  const bothDone = feStructures.every((s) => verdictOpens[s.id] !== null);
+  const bothDone = verdicts.every((v) => v !== null);
   const isDefault =
     tab === 'layer' && opened.layer.length === 0 && opened.domain.length === 0;
 
   const reset = () => {
-    setTab('layer');
+    setTabIdx(0);
     setOpened(EMPTY_OPENED);
-    setVerdictOpens(EMPTY_VERDICTS);
     setAnnounce('');
     setRove(0);
   };
 
-  const switchTab = (id: FeStructureId, focus = false) => {
-    setTab(id);
-    setRove(0);
-    if (focus) tabRefs.current.get(id)?.focus();
-  };
-
-  const onTabKey = (e: React.KeyboardEvent) => {
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-      e.preventDefault();
-      switchTab(other.id, true);
-    } else if (e.key === 'Home') {
-      e.preventDefault();
-      switchTab(feStructures[0].id, true);
-    } else if (e.key === 'End') {
-      e.preventDefault();
-      switchTab(feStructures[feStructures.length - 1].id, true);
-    }
-  };
-
   const openFile = (f: FeFileRow) => {
-    if (openedIds.includes(f.id)) return;
-    const nextOpened = [...openedIds, f.id];
+    if (openedFiles.includes(f)) return;
+    const nextOpened = [...openedFiles, f];
     setOpened((prev) => ({ ...prev, [tab]: nextOpened }));
     let msg = `${f.path}: ${plain(f.finding)}`;
-    const nextPieces = nextOpened.filter(
-      (id) => files.find((x) => x.id === id)?.piece
-    ).length;
-    if (verdict === null && nextPieces >= structure.piecesNeeded) {
-      const n = nextOpened.length;
-      setVerdictOpens((prev) => ({ ...prev, [tab]: n }));
+    const n = solvedAt(nextOpened, structure.piecesNeeded);
+    if (verdict === null && n !== null) {
       const template = verdictIsPass(structure, n)
         ? structure.verdictPass!
         : structure.verdictFail;
@@ -107,11 +83,11 @@ export default function FreshEyes() {
 
   // Roving-tabindex keyboard model for the tree's file rows: one Tab stop,
   // arrows/Home/End move it. Enter/Space open via the native button click.
-  const onRowKey = (e: React.KeyboardEvent, idx: number) => {
+  const onRowKey = (e: KeyboardEvent<HTMLButtonElement>, idx: number) => {
     const moveTo = (target: number) => {
       e.preventDefault();
       setRove(target);
-      rowRefs.current.get(files[target].id)?.focus();
+      e.currentTarget.parentElement?.querySelectorAll('button')[target]?.focus();
     };
     switch (e.key) {
       case 'ArrowDown':
@@ -133,7 +109,7 @@ export default function FreshEyes() {
 
   const showNudge =
     structure.nudge !== null && verdict === null && opens >= FE_NUDGE_AT;
-  const showNext = verdict !== null && verdictOpens[other.id] === null;
+  const showNext = verdict !== null && !bothDone;
 
   let fileIdx = -1;
 
@@ -158,45 +134,21 @@ export default function FreshEyes() {
       </p>
       <p className="fe-framing">{FE_FRAMING}</p>
 
-      <div className="fe-tabs" role="tablist" aria-label="Repo structure">
-        {feStructures.map((s) => {
-          const active = s.id === tab;
-          const nudged = showNext && s.id === other.id;
-          return (
-            <button
-              key={s.id}
-              ref={(el) => {
-                if (el) tabRefs.current.set(s.id, el);
-                else tabRefs.current.delete(s.id);
-              }}
-              type="button"
-              role="tab"
-              id={`${uid}-tab-${s.id}`}
-              aria-selected={active}
-              aria-controls={`${uid}-panel`}
-              tabIndex={active ? 0 : -1}
-              className={[
-                'fe-tab',
-                active && 'fe-tab-active',
-                nudged && 'fe-tab-nudge',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              onClick={() => switchTab(s.id)}
-              onKeyDown={onTabKey}
-            >
-              {s.tabLabel}
-            </button>
-          );
-        })}
+      <div className="fe-tabs" {...tabs.tabListProps} aria-label="Repo structure">
+        {feStructures.map((s, i) => (
+          <button
+            key={s.id}
+            type="button"
+            {...tabs.getTabProps(i)}
+            className={showNext && i !== tabIdx ? 'fe-tab fe-tab-nudge' : 'fe-tab'}
+          >
+            {s.tabLabel}
+          </button>
+        ))}
       </div>
 
-      <div
-        className="fe-body"
-        role="tabpanel"
-        id={`${uid}-panel`}
-        aria-labelledby={`${uid}-tab-${tab}`}
-      >
+      {/* The tree already supplies a Tab stop inside this panel. */}
+      <div className="fe-body" {...tabs.panelProps} tabIndex={undefined}>
         <div className="fe-tree-wrap">
           <div className="fe-meter">
             <span className={opens > FE_PASS_THRESHOLD ? 'fe-meter-opens fe-meter-over' : 'fe-meter-opens'}>
@@ -232,16 +184,12 @@ export default function FreshEyes() {
               }
               fileIdx += 1;
               const idx = fileIdx;
-              const isOpen = openedIds.includes(row.id);
+              const isOpen = openedFiles.includes(row);
               return (
                 <button
                   key={row.id}
-                  ref={(el) => {
-                    if (el) rowRefs.current.set(row.id, el);
-                    else rowRefs.current.delete(row.id);
-                  }}
                   type="button"
-                  className={isOpen ? 'fe-file fe-file-open' : 'fe-file'}
+                  className="fe-file"
                   style={{ paddingLeft: 10 + row.depth * 16 }}
                   tabIndex={idx === roveIdx ? 0 : -1}
                   aria-pressed={isOpen}
@@ -268,21 +216,18 @@ export default function FreshEyes() {
             <p className="fe-empty">{FE_EMPTY}</p>
           ) : (
             <ul className="fe-find-list">
-              {openedIds.map((id) => {
-                const f = files.find((x) => x.id === id)!;
-                return (
-                  <li
-                    key={id}
-                    className={f.piece ? 'fe-find fe-find-piece' : 'fe-find'}
-                  >
-                    <span className="fe-find-glyph" aria-hidden="true">
-                      {f.piece ? '◆' : '·'}
-                    </span>
-                    <span className="fe-find-path">{f.path}</span>{' '}
-                    <span className="fe-find-text">{withCode(f.finding)}</span>
-                  </li>
-                );
-              })}
+              {openedFiles.map((f) => (
+                <li
+                  key={f.id}
+                  className={f.piece ? 'fe-find fe-find-piece' : 'fe-find'}
+                >
+                  <span className="fe-find-glyph" aria-hidden="true">
+                    {f.piece ? '◆' : '·'}
+                  </span>
+                  <span className="fe-find-path">{f.path}</span>{' '}
+                  <span className="fe-find-text">{withCode(f.finding)}</span>
+                </li>
+              ))}
             </ul>
           )}
           {showNudge && <p className="fe-nudge">{structure.nudge}</p>}
@@ -314,8 +259,8 @@ export default function FreshEyes() {
       {bothDone && (
         <div className="fe-score">
           <div className="fe-score-row">
-            {feStructures.map((s) => {
-              const v = verdictOpens[s.id]!;
+            {feStructures.map((s, i) => {
+              const v = verdicts[i]!;
               const pass = verdictIsPass(s, v);
               return (
                 <span
