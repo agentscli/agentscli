@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
-import type { PmsToolId } from './plan-mode-stepper-data';
 import { pmsStages, pmsTools } from './plan-mode-stepper-data';
 import { withCode } from './with-code';
 import './plan-mode-stepper.css';
 import { widgetFrame } from './widget-frame';
+import WidgetToolTabs from './WidgetToolTabs';
 import { useAccessibleTabs } from './use-accessible-tabs';
 import { useSyncedToolIndex } from './use-synced-tool';
 
 export default function PlanModeStepper() {
   const [toolIdx, setToolIdx] = useSyncedToolIndex(pmsTools);
-  const toolId = pmsTools[toolIdx].id as PmsToolId;
+  const toolId = pmsTools[toolIdx].id;
   const [stageIdx, setStageIdx] = useState(0);
 
   const stage = pmsStages[stageIdx];
@@ -18,18 +18,7 @@ export default function PlanModeStepper() {
 
   return (
     <div className={widgetFrame('pms-root')}>
-      <div className="pms-tools" {...tabs.tabListProps} aria-label="Tool">
-        {pmsTools.map((t) => (
-          <button
-            key={t.id}
-            {...tabs.getTabProps(pmsTools.indexOf(t))}
-            className={toolId === t.id ? 'pms-tool pms-tool-active' : 'pms-tool'}
-            onClick={() => setToolIdx(pmsTools.indexOf(t))}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <WidgetToolTabs tools={pmsTools} tabs={tabs} variant="pills" />
 
       <div className="pms-ribbon" role="group" aria-label={`Stage ${stageIdx + 1} of ${pmsStages.length}: ${stage.title}`}>
         {pmsStages.map((s, i) => (

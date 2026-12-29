@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import type { HlbOutputId, HlbPostureId, HlbToolId } from './headless-builder-data';
+import type { HlbOutputId, HlbPostureId } from './headless-builder-data';
 import { hlbAssemble, hlbOutputs, hlbPostures, hlbTasks, hlbTools } from './headless-builder-data';
 import { withCode } from './with-code';
 import './headless-builder.css';
 import { widgetFrame } from './widget-frame';
+import WidgetToolTabs from './WidgetToolTabs';
 import { useAccessibleTabs } from './use-accessible-tabs';
 import { useSyncedToolIndex } from './use-synced-tool';
 
@@ -39,12 +40,11 @@ function ChoiceRow<T extends string>({
 
 export default function HeadlessBuilder() {
   const [toolIdx, setToolIdx] = useSyncedToolIndex(hlbTools);
-  const toolId = hlbTools[toolIdx].id as HlbToolId;
   const [taskId, setTaskId] = useState(hlbTasks[0].id);
   const [outputId, setOutputId] = useState<HlbOutputId>('json');
   const [postureId, setPostureId] = useState<HlbPostureId>('readonly');
 
-  const tool = hlbTools.find((t) => t.id === toolId)!;
+  const tool = hlbTools[toolIdx];
   const task = hlbTasks.find((t) => t.id === taskId)!;
   const output = tool.outputs[outputId];
   const posture = tool.postures[postureId];
@@ -58,18 +58,7 @@ export default function HeadlessBuilder() {
 
   return (
     <div className={widgetFrame('hlb-root')}>
-      <div className="hlb-tools" {...tabs.tabListProps} aria-label="Tool">
-        {hlbTools.map((t) => (
-          <button
-            key={t.id}
-            {...tabs.getTabProps(hlbTools.indexOf(t))}
-            className={toolId === t.id ? 'hlb-tool hlb-tool-active' : 'hlb-tool'}
-            onClick={() => setToolIdx(hlbTools.indexOf(t))}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <WidgetToolTabs tools={hlbTools} tabs={tabs} variant="pills" />
       <p className="hlb-scope-note">
         This builder covers five tools. Pi&apos;s headless and JSON modes are documented in the foundations headless chapter.
       </p>

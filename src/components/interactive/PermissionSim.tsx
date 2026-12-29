@@ -14,6 +14,7 @@ import {
 import { withCode } from './with-code';
 import './permission-sim.css';
 import { widgetFrame } from './widget-frame';
+import WidgetToolTabs from './WidgetToolTabs';
 import { useAccessibleTabs } from './use-accessible-tabs';
 import { useSyncedToolIndex } from './use-synced-tool';
 
@@ -90,7 +91,7 @@ function ClaudeCodePanel() {
       <div className="psim-control">
         <span className="psim-control-label">The agent tries:</span>
         <Chips
-          items={ccScenarios.map((s) => ({ id: s.id, label: s.label }))}
+          items={ccScenarios}
           activeId={scenarioId}
           onPick={setScenarioId}
           ariaLabel="Command to evaluate"
@@ -247,18 +248,7 @@ export default function PermissionSim() {
 
   return (
     <div className={widgetFrame('psim-root')}>
-      <div className="psim-tabs" {...tabs.tabListProps} aria-label="Tool">
-        {TABS.map((tool, i) => (
-          <button
-            key={tool.id}
-            {...tabs.getTabProps(i)}
-            className={i === tab ? 'psim-tab psim-tab-active' : 'psim-tab'}
-            onClick={() => setTab(i)}
-          >
-            {tool.label}
-          </button>
-        ))}
-      </div>
+      <WidgetToolTabs tools={TABS} tabs={tabs} variant="bar" />
       <div className="psim-body" {...tabs.panelProps}>
         {tab === 0 && <ClaudeCodePanel />}
         {tab === 1 && <CodexPanel />}

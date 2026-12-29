@@ -1,9 +1,10 @@
 import React from 'react';
-import type { CxpSeg, CxpToolId } from './command-expander-data';
+import type { CxpSeg } from './command-expander-data';
 import { cxpTools } from './command-expander-data';
 import { withCode } from './with-code';
 import './command-expander.css';
 import { widgetFrame } from './widget-frame';
+import WidgetToolTabs from './WidgetToolTabs';
 import { useAccessibleTabs } from './use-accessible-tabs';
 import { useSyncedToolIndex } from './use-synced-tool';
 
@@ -25,24 +26,12 @@ function Segs({ segs, markClass }: { segs: CxpSeg[]; markClass: string }) {
 
 export default function CommandExpander() {
   const [toolIdx, setToolIdx] = useSyncedToolIndex(cxpTools);
-  const toolId = cxpTools[toolIdx].id as CxpToolId;
-  const tool = cxpTools.find((t) => t.id === toolId)!;
+  const tool = cxpTools[toolIdx];
   const tabs = useAccessibleTabs(cxpTools.length, toolIdx, setToolIdx);
 
   return (
     <div className={widgetFrame('cxp-root')}>
-      <div className="cxp-tools" {...tabs.tabListProps} aria-label="Tool">
-        {cxpTools.map((t) => (
-          <button
-            key={t.id}
-            {...tabs.getTabProps(cxpTools.indexOf(t))}
-            className={toolId === t.id ? 'cxp-tool cxp-tool-active' : 'cxp-tool'}
-            onClick={() => setToolIdx(cxpTools.indexOf(t))}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <WidgetToolTabs tools={cxpTools} tabs={tabs} variant="pills" />
       <p className="cxp-scope-note">
         This explainer covers five tools. Pi&apos;s prompt and skill surfaces are documented in the comparison below.
       </p>

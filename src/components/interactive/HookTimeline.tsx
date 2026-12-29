@@ -3,6 +3,7 @@ import { hookTools } from './hook-timeline-data';
 import { withCode } from './with-code';
 import './hook-timeline.css';
 import { widgetFrame } from './widget-frame';
+import WidgetToolTabs from './WidgetToolTabs';
 import { useAccessibleTabs } from './use-accessible-tabs';
 import { useSyncedToolIndex } from './use-synced-tool';
 
@@ -23,18 +24,7 @@ export default function HookTimeline() {
 
   return (
     <div className={widgetFrame('hkt-root')}>
-      <div className="hkt-tabs" {...tabs.tabListProps} aria-label="Tool">
-        {hookTools.map((t, i) => (
-          <button
-            key={t.slug}
-            {...tabs.getTabProps(i)}
-            className={i === toolIdx ? 'hkt-tab hkt-tab-active' : 'hkt-tab'}
-            onClick={() => switchTool(i)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <WidgetToolTabs tools={hookTools} tabs={tabs} variant="bar" />
 
       <div className="hkt-body" {...tabs.panelProps}>
         <p className="hkt-config-note">{withCode(tool.configNote)}</p>

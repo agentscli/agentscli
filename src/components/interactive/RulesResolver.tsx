@@ -3,6 +3,7 @@ import { rlrLocations, rlrTools } from './rules-resolver-data';
 import { withCode } from './with-code';
 import './rules-resolver.css';
 import { widgetFrame } from './widget-frame';
+import WidgetToolTabs from './WidgetToolTabs';
 import { useAccessibleTabs } from './use-accessible-tabs';
 import { useSyncedToolIndex } from './use-synced-tool';
 
@@ -22,18 +23,7 @@ export default function RulesResolver() {
 
   return (
     <div className={widgetFrame('rlr-root')}>
-      <div className="rlr-tabs" {...tabs.tabListProps} aria-label="Tool">
-        {rlrTools.map((t, i) => (
-          <button
-            key={t.slug}
-            {...tabs.getTabProps(i)}
-            className={i === toolIdx ? 'rlr-tab rlr-tab-active' : 'rlr-tab'}
-            onClick={() => setToolIdx(i)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <WidgetToolTabs tools={rlrTools} tabs={tabs} variant="bar" />
 
       <div className="rlr-body" {...tabs.panelProps}>
         <div className="rlr-picker">

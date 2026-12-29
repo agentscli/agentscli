@@ -4,6 +4,7 @@ import { configExplorerTools } from './config-explorer-data';
 import { withCode } from './with-code';
 import './config-explorer.css';
 import { widgetFrame } from './widget-frame';
+import WidgetToolTabs from './WidgetToolTabs';
 import { useAccessibleTabs } from './use-accessible-tabs';
 import { useSyncedToolIndex } from './use-synced-tool';
 
@@ -149,18 +150,7 @@ export default function ConfigExplorer({ initialTool }: { initialTool?: string }
   return (
     <div className={widgetFrame('cx-root')}>
       <DeepLinkTargets toolIdx={toolIdx} />
-      <div className="cx-tabs" {...tabs.tabListProps} aria-label="Tool">
-        {tools.map((t, i) => (
-          <button
-            key={t.slug}
-            {...tabs.getTabProps(i)}
-            className={i === toolIdx ? 'cx-tab cx-tab-active' : 'cx-tab'}
-            onClick={() => switchTool(i)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <WidgetToolTabs tools={tools} tabs={tabs} variant="bar" />
 
       <div className="cx-legend">
         <span className="cx-badge cx-badge-committed">committed</span>

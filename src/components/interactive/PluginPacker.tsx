@@ -1,8 +1,8 @@
-import type { PpkToolId } from './plugin-packer-data';
 import { ppkPieces, ppkTools } from './plugin-packer-data';
 import { withCode } from './with-code';
 import './plugin-packer.css';
 import { widgetFrame } from './widget-frame';
+import WidgetToolTabs from './WidgetToolTabs';
 import { useAccessibleTabs } from './use-accessible-tabs';
 import { useSyncedToolIndex } from './use-synced-tool';
 
@@ -11,24 +11,12 @@ const STATUS_GLYPH = { bundle: '✓', loose: '~' } as const;
 
 export default function PluginPacker() {
   const [toolIdx, setToolIdx] = useSyncedToolIndex(ppkTools);
-  const toolId = ppkTools[toolIdx].id as PpkToolId;
-  const tool = ppkTools.find((t) => t.id === toolId)!;
+  const tool = ppkTools[toolIdx];
   const tabs = useAccessibleTabs(ppkTools.length, toolIdx, setToolIdx);
 
   return (
     <div className={widgetFrame('ppk-pack-root')}>
-      <div className="ppk-tools" {...tabs.tabListProps} aria-label="Tool">
-        {ppkTools.map((t) => (
-          <button
-            key={t.id}
-            {...tabs.getTabProps(ppkTools.indexOf(t))}
-            className={toolId === t.id ? 'ppk-tool ppk-tool-active' : 'ppk-tool'}
-            onClick={() => setToolIdx(ppkTools.indexOf(t))}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <WidgetToolTabs tools={ppkTools} tabs={tabs} variant="pills" />
 
       <div className="ppk-panel" {...tabs.panelProps}>
         <span className="ppk-sr-only" aria-live="polite">
