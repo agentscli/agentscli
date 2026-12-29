@@ -8,6 +8,7 @@ import {
   type MdeCorner,
   type MdeEffort,
   type MdeModel,
+  type MdeTask,
 } from './model-economy-data';
 import { withCode } from './with-code';
 import './model-economy.css';
@@ -23,7 +24,7 @@ const escalate = (size: number) =>
   size * MDE_MODEL_MULT.capable * MDE_EFFORT_MULT.high;
 
 /** Spend on first runs for one task under one dial setting */
-function runCost(task: (typeof mdeTasks)[number], d: Dial): number {
+function runCost(task: MdeTask, d: Dial): number {
   return (
     task.count * task.size * MDE_MODEL_MULT[d.model] * MDE_EFFORT_MULT[d.effort]
   );
@@ -34,7 +35,7 @@ function runCost(task: (typeof mdeTasks)[number], d: Dial): number {
  * escalates to the expensive corner anyway; a capable-but-shallow hard task
  * pays one rerun at full depth after review catches the coin flip.
  */
-function redoCost(task: (typeof mdeTasks)[number], d: Dial): number {
+function redoCost(task: MdeTask, d: Dial): number {
   if (!task.hard) return 0;
   const perRun =
     task.size * MDE_MODEL_MULT[d.model] * MDE_EFFORT_MULT[d.effort];
@@ -68,10 +69,7 @@ function DialGroup({
         aria-label={`${name} for “${taskLabel}”`}
       >
         {Object.keys(labels).map((k) => (
-          <label
-            key={k}
-            className={value === k ? 'mde-seg-btn mde-seg-on' : 'mde-seg-btn'}
-          >
+          <label key={k} className="mde-seg-btn">
             <input
               type="radio"
               name={`mde-${taskId}-${name}`}
@@ -86,74 +84,42 @@ function DialGroup({
   );
 }
 
-export default function ModelEconomy() {
-  // The trap this widget exists to price: a favourite setting, pinned.
-  const [dials, setDials] = useState<Record<string, Dial>>(
-    Object.fromEntries(
-      mdeTasks.map((t) => [t.id, { model: 'capable', effort: 'high' } as Dial])
-    )
-  );
+// The preset dials and comparison cost depend only on the task list.
+function makeDials(dialFor: (task: MdeTask) => Dial) {
+  return Object.fromEntries(mdeTasks.map((task) => [task.id, dialFor(task)]));
+}
 
+const pinned = makeDials(() => ({ model: 'capable', effort: 'high' }));
+const matched = makeDials(({ best }) => {
+  const [model, effort] = best.split('/') as [MdeModel, MdeEffort];
+  return { model, effort };
+});
+const presets = [
+  { label: 'pin everything expensive', dials: pinned },
+  { label: 'route by task', dials: matched },
+  {
+    label: 'underpower the hard task',
+    dials: makeDials((t) => t.hard ? { model: 'light', effort: 'low' } : matched[t.id]),
+  },
+];
+const matchedTotal = mdeTasks.reduce((sum, t) => sum + runCost(t, matched[t.id]), 0);
+
+export default function ModelEconomy() {
+  const [dials, setDials] = useState(pinned);
   const setDial = (id: string, patch: Partial<Dial>) =>
     setDials((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
 
-  const bestDial = (t: (typeof mdeTasks)[number]): Dial => {
-    const [model, effort] = t.best.split('/') as [MdeModel, MdeEffort];
-    return { model, effort };
-  };
-
-  // Three ways to set every dial at once - the second state (the redo tax)
-  // is one chip away instead of hidden behind a deliberate mis-dial.
-  type Preset = {
-    id: string;
-    label: string;
-    dialFor: (t: (typeof mdeTasks)[number]) => Dial;
-  };
-  const presets: Preset[] = [
-    {
-      id: 'pin',
-      label: 'pin everything expensive',
-      dialFor: () => ({ model: 'capable', effort: 'high' }),
-    },
-    { id: 'route', label: 'route by task', dialFor: bestDial },
-    {
-      id: 'underpower',
-      label: 'underpower the hard task',
-      dialFor: (t) => (t.hard ? { model: 'light', effort: 'low' } : bestDial(t)),
-    },
-  ];
-  const applyPreset = (p: Preset) =>
-    setDials(Object.fromEntries(mdeTasks.map((t) => [t.id, p.dialFor(t)])));
-  const presetActive = (p: Preset) =>
-    mdeTasks.every((t) => {
-      const d = p.dialFor(t);
-      return dials[t.id].model === d.model && dials[t.id].effort === d.effort;
-    });
-
-  // Default is the pinned-expensive corner (see useState above).
-  const isDefault = mdeTasks.every(
-    (t) => dials[t.id].model === 'capable' && dials[t.id].effort === 'high'
+  const activePreset = presets.find((preset) =>
+    mdeTasks.every(({ id }) =>
+      dials[id].model === preset.dials[id].model && dials[id].effort === preset.dials[id].effort
+    )
   );
-  const reset = () =>
-    setDials(
-      Object.fromEntries(
-        mdeTasks.map((t) => [t.id, { model: 'capable', effort: 'high' } as Dial])
-      )
-    );
-
   const spend = mdeTasks.reduce((sum, t) => sum + runCost(t, dials[t.id]), 0);
   const redo = mdeTasks.reduce((sum, t) => sum + redoCost(t, dials[t.id]), 0);
   const total = spend + redo;
 
-  const matchedTotal = mdeTasks.reduce((sum, t) => {
-    const [model, effort] = t.best.split('/') as [MdeModel, MdeEffort];
-    return sum + runCost(t, { model, effort });
-  }, 0);
   const ratio = total / matchedTotal;
 
-  const misplaced = mdeTasks.filter(
-    (t) => `${dials[t.id].model}/${dials[t.id].effort}` !== t.best
-  ).length;
   const underpowered = mdeTasks.some(
     (t) => t.hard && dials[t.id].model === 'light'
   );
@@ -165,7 +131,7 @@ export default function ModelEconomy() {
   );
 
   let reading: string;
-  if (misplaced === 0) {
+  if (activePreset?.dials === matched) {
     reading =
       'This is the lumpy day costing what it should: pocket change on the mechanical work, real budget on the two hard problems - which are now almost the entire bill, and earn it. Spend concentrated where a wrong answer is expensive is what a well-dialled day looks like.';
   } else if (underpowered) {
@@ -182,11 +148,11 @@ export default function ModelEconomy() {
 
   return (
     <div className={widgetFrame('mde-root')}>
-      {!isDefault && (
+      {activePreset?.dials !== pinned && (
         <button
           type="button"
           className="mde-reset"
-          onClick={withResetFocus(reset)}
+          onClick={withResetFocus(() => setDials(pinned))}
           aria-label="Reset the dials to the starting configuration"
         >
           Reset
@@ -244,11 +210,11 @@ export default function ModelEconomy() {
         <span className="mde-presets-name">presets</span>
         {presets.map((p) => (
           <button
-            key={p.id}
+            key={p.label}
             type="button"
-            className={presetActive(p) ? 'mde-preset mde-preset-on' : 'mde-preset'}
-            aria-pressed={presetActive(p)}
-            onClick={() => applyPreset(p)}
+            className="mde-preset"
+            aria-pressed={activePreset === p}
+            onClick={() => setDials(p.dials)}
           >
             {p.label}
           </button>
