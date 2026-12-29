@@ -4,7 +4,7 @@
  *
  * Lookup-first structure: a meta line (what was verified, against what), an
  * anchor index strip for wayfinding, then one table per workflow category.
- * A small inline script adds fuzzy filtering as a progressive enhancement -
+ * An Astro script adds substring filtering as a progressive enhancement -
  * press `/` anywhere on the page to jump to the search box - but the full
  * reference renders and reads with JavaScript off, and the anchors work
  * regardless. This replaces the checkbox-filter pattern used by the keymap
@@ -76,7 +76,7 @@ const totalEntries = sheet.categories.reduce((a, c) => a + c.entries.length, 0);
           </thead>
           <tbody>
             {c.entries.map((e) => (
-              <tr data-search={`${e.cmd} ${e.desc} ${e.note ?? ''} ${e.example ?? ''}`.toLowerCase()}>
+              <tr>
                 <th scope="row" class="chs-cmd-cell">
                   <code class="chs-cmd">{e.cmd}</code>
                   {e.example && <code class="chs-example">{e.example}</code>}
@@ -192,6 +192,7 @@ const totalEntries = sheet.categories.reduce((a, c) => a + c.entries.length, 0);
   /* ---- sections ---- */
 
   .chs-section { margin-bottom: 2.25rem; }
+  .chs-section:not(:has(tbody tr:not([hidden]))) { display: none; }
 
   .chs-section h2 { scroll-margin-top: 5.5rem; }
 
@@ -305,50 +306,51 @@ const totalEntries = sheet.categories.reduce((a, c) => a + c.entries.length, 0);
   }
 </style>
 
-<script is:inline>
-  // Progressive enhancement: fuzzy row filtering + `/` to focus. The tables
-  // are fully rendered and readable with this script absent.
-  (function () {
-    var root = document.currentScript && document.currentScript.previousElementSibling;
-    while (root && !root.classList.contains('chs')) root = root.previousElementSibling;
-    if (!root) return;
-    var input = root.querySelector('.chs-search');
-    var count = root.querySelector('.chs-count');
-    var none = root.querySelector('.chs-noresults');
-    if (!input) return;
-    var sections = Array.prototype.slice.call(root.querySelectorAll('.chs-section'));
-    var total = root.querySelectorAll('.chs-table tbody tr').length;
+<script>
+  function indexRows(root: Element) {
+    return Array.from(root.querySelectorAll<HTMLTableRowElement>('tbody tr'), (row) => {
+      const [command, description, notes] = row.cells;
+      // Keep the chapter link and verification badge out of command searches.
+      const text = [
+        command.querySelector('.chs-cmd')?.textContent,
+        description.firstChild?.textContent,
+        notes.textContent,
+        command.querySelector('.chs-example')?.textContent,
+      ].join(' ').toLowerCase();
+      return { row, text };
+    });
+  }
 
-    function apply() {
-      var q = input.value.trim().toLowerCase();
-      var shown = 0;
-      sections.forEach(function (sec) {
-        var secShown = 0;
-        sec.querySelectorAll('tbody tr').forEach(function (row) {
-          var hit = !q || (row.getAttribute('data-search') || '').indexOf(q) !== -1;
-          row.hidden = !hit;
-          if (hit) { secShown++; shown++; }
-        });
-        sec.hidden = secShown === 0;
-      });
-      if (none) none.hidden = shown !== 0;
-      if (count) count.textContent = q ? shown + ' / ' + total + ' commands' : '';
-    }
+  for (const root of document.querySelectorAll('.chs')) {
+    const input = root.querySelector<HTMLInputElement>('.chs-search')!;
+    const count = root.querySelector('.chs-count')!;
+    const none = root.querySelector<HTMLElement>('.chs-noresults')!;
+    let rows: ReturnType<typeof indexRows>;
+    let timer: number;
 
-    var t;
-    input.addEventListener('input', function () {
-      clearTimeout(t);
-      t = setTimeout(apply, 90);
+    input.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        rows ??= indexRows(root);
+        const query = input.value.trim().toLowerCase();
+        let shown = 0;
+        for (const { row, text } of rows) {
+          const hidden = !text.includes(query);
+          if (row.hidden !== hidden) row.hidden = hidden;
+          if (!hidden) shown++;
+        }
+        none.hidden = shown !== 0;
+        count.textContent = query ? `${shown} / ${rows.length} commands` : '';
+      }, 90);
     });
 
-    document.addEventListener('keydown', function (e) {
-      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
-      var a = document.activeElement;
-      var typing = a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable);
-      if (typing) return;
-      e.preventDefault();
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.matches('input, textarea') || target.isContentEditable)) return;
+      event.preventDefault();
       input.focus();
       input.select();
     });
-  })();
+  }
 </script>
