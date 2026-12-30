@@ -17,12 +17,23 @@ pnpm dev
 # or
 pnpm start
 
+# Keep diagnostics running while editing Astro components or TypeScript
+pnpm check:watch
+
+# Run all checks and build once before publishing
+pnpm verify
+
 # Build for production
 pnpm build
 
 # Preview production build locally
 pnpm preview
 ```
+
+Use one watcher per active worktree. Wait for `Watching for changes...` after
+each save and read the latest error, warning and hint counts. Stop it with
+Ctrl+C before running `pnpm verify`. The watcher stays open on errors and
+doesn't check rendered MDX, built links or the production build.
 
 ## Architecture
 
