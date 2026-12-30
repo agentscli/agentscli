@@ -50,7 +50,9 @@ for (const file of files) {
       try {
         const parsed = new URL(url);
         if (parsed.protocol !== 'https:') throw new Error('must use https');
-        links.push({ file: label, url });
+        // Fragments never reach the server. Keep each original URL for diagnostics.
+        parsed.hash = '';
+        links.push({ file: label, url, target: parsed.href });
         linksPerFile.set(label, linksPerFile.get(label) + 1);
       } catch (error) {
         failures.push(`${label}: ${url} (${error.message})`);
@@ -70,7 +72,7 @@ for (const [label, count] of linksPerFile) {
 }
 
 if (NETWORK) {
-  const probe = async ({ file, url }) => {
+  const probe = async (url) => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     const init = {
@@ -86,9 +88,9 @@ if (NETWORK) {
       if (response.status >= 400) {
         response = await fetch(url, { ...init, method: 'GET' });
       }
-      if (response.status >= 400) return `${file}: ${url} (${response.status})`;
+      if (response.status >= 400) return String(response.status);
     } catch (error) {
-      return `${file}: ${url} (${error.name === 'AbortError' ? 'timeout' : error.message})`;
+      return error.name === 'AbortError' ? 'timeout' : error.message;
     } finally {
       clearTimeout(timer);
     }
@@ -97,16 +99,19 @@ if (NETWORK) {
 
   // These links cluster onto a handful of vendor domains, so firing all of
   // them at once mostly produces rate-limit failures that look like link rot.
-  const queue = [...links];
-  const checked = [];
+  const queue = [...new Set(links.map(({ target }) => target))];
+  const problems = new Map();
   const workers = Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => {
     let next;
     while ((next = queue.shift()) !== undefined) {
-      checked.push(await probe(next));
+      const problem = await probe(next);
+      if (problem !== null) problems.set(next, problem);
     }
   });
   await Promise.all(workers);
-  failures.push(...checked.filter(Boolean));
+  for (const { file, url, target } of links) {
+    if (problems.has(target)) failures.push(`${file}: ${url} (${problems.get(target)})`);
+  }
 }
 
 if (failures.length) {
